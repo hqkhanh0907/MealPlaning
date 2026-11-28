@@ -4,6 +4,8 @@ mod account;
 mod browser;
 #[cfg(target_arch = "wasm32")]
 mod calendar;
+#[cfg(target_arch = "wasm32")]
+mod dashboard_refresh;
 mod fitness;
 mod management;
 #[cfg(target_arch = "wasm32")]

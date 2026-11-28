@@ -7,11 +7,13 @@ import {
   Injectable,
   linkedSignal,
   signal,
+  type WritableSignal,
   untracked,
 } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { AccountSession } from '../account/account-session';
-import { readAccountDashboard } from '../account/dashboard-read';
+import { readAccountDashboard, type NativeDashboardSummary } from '../account/dashboard-read';
+import { dashboardTransport, type RefreshTicket } from '../account/dashboard-refresh';
 import { v4 as uuid } from 'uuid';
 import { MEAL_LABELS, type MealType } from '../models/meal-plan.types';
 import { validPhotoGrams, validPhotoName, type PhotoMealReviewPortion } from '../models/photo-meal';
@@ -71,6 +73,15 @@ export interface DashboardWorkoutSummary {
   lastSessionLabel: string | null;
 }
 
+interface DashboardValues {
+  totals: NutritionTotals;
+  loggedTotals: NutritionTotals;
+  weightSummary: DashboardWeightSummary;
+  nutritionStreakDays: number | null;
+  workoutSummary: DashboardWorkoutSummary;
+  pendingMeal: PendingMealTarget | null;
+}
+
 const STREAK_LOOKBACK_DAYS = 30;
 const CALORIE_STREAK_MIN_PCT = 80;
 const CALORIE_STREAK_MAX_PCT = 120;
@@ -114,29 +125,35 @@ export class DashboardStore {
 
   private refreshSeq = 0;
 
+  private readonly refreshBinding = computed(() => this.nativeSession?.dataBinding() ?? null);
+  private forBinding<T>(initial: T): WritableSignal<T> {
+    return linkedSignal({ source: this.refreshBinding, computation: () => initial });
+  }
   readonly todayIso = signal(localIsoDate());
-  readonly totals = signal<NutritionTotals>({ ...ZERO_TOTALS });
-  readonly loggedTotals = signal<NutritionTotals>({ ...ZERO_TOTALS });
+  readonly totals = this.forBinding<NutritionTotals>({ ...ZERO_TOTALS });
+  readonly loggedTotals = this.forBinding<NutritionTotals>({ ...ZERO_TOTALS });
   readonly loggedCalories = computed(() => Math.round(this.loggedTotals().calories));
-  readonly pendingMeal = signal<PendingMealTarget | null>(null);
-  readonly loading = signal(true);
-  readonly refreshFailed = signal(false);
-  readonly nutritionStreakDays = signal<number | null>(null);
-  readonly weightSummary = signal<DashboardWeightSummary>({
+  readonly pendingMeal = this.forBinding<PendingMealTarget | null>(null);
+  readonly loading = this.forBinding(true);
+  readonly refreshFailed = this.forBinding(false);
+  readonly nutritionStreakDays = this.forBinding<number | null>(null);
+  readonly weightSummary = this.forBinding<DashboardWeightSummary>({
     currentKg: null,
     source: null,
     date: null,
     deltaKg: null,
   });
-  readonly workoutSummary = signal<DashboardWorkoutSummary>({
+  readonly workoutSummary = this.forBinding<DashboardWorkoutSummary>({
     currentWeekVolume: 0,
     previousWeekVolume: 0,
     streakWeeks: 0,
     lastSessionLabel: null,
   });
   private insightRequest = 0;
-  private readonly savedInsight = signal<{ key: string; value: DailyInsight } | null>(null);
-  readonly dailyAiLoading = signal(false);
+  private readonly savedInsight = this.forBinding<{ key: string; value: DailyInsight } | null>(
+    null,
+  );
+  readonly dailyAiLoading = this.forBinding(false);
   private readonly photoOwner = computed(
     () => {
       const id = this.nativeSession?.current()?.id;
@@ -179,7 +196,9 @@ export class DashboardStore {
     workoutVolumeKg: this.workoutSummary().currentWeekVolume,
     workoutStreakWeeks: this.workoutSummary().streakWeeks,
   }));
-  private readonly insightKey = computed(() => JSON.stringify(this.insightInput()));
+  private readonly insightKey = computed(() =>
+    JSON.stringify([this.refreshBinding(), this.insightInput()]),
+  );
   readonly dailyAiInsight = computed(() => {
     const saved = this.savedInsight();
     return saved?.key === this.insightKey() ? saved.value : null;
@@ -320,6 +339,7 @@ export class DashboardStore {
       });
     effect(() => {
       this.nativeSession?.current();
+      this.nativeSession?.dataBinding();
       this.calendarStore.invalidationTick();
       this.localDay.iso();
       this.profileStore.profile();
@@ -332,60 +352,105 @@ export class DashboardStore {
   }
 
   async refresh(now: Date = new Date()): Promise<void> {
-    const seq = ++this.refreshSeq;
-    const identity = this.nativeSession?.current();
-    const stillCurrent = (): boolean =>
-      seq === this.refreshSeq && identity === this.nativeSession?.current();
+    const request = ++this.refreshSeq;
+    const session = this.nativeSession;
+    const identity = session?.current();
+    const generation = session?.dataBinding() ?? null;
+    const originalDay = this.localDay.iso();
     const date = localIsoDate(now);
+    const current = (): RefreshTicket => ({
+      request: this.refreshSeq,
+      owner: identity === session?.current() ? (identity?.id ?? null) : null,
+      generation: session?.dataBinding() ?? null,
+      date: originalDay === this.localDay.iso() ? this.todayIso() : '',
+    });
+    const ticket: RefreshTicket = { request, owner: identity?.id ?? null, generation, date };
+    const stillCurrent = (): boolean => {
+      if (!session) return request === this.refreshSeq;
+      const active = current();
+      return (
+        active.request === request &&
+        active.owner === ticket.owner &&
+        active.generation === generation &&
+        active.date === date
+      );
+    };
+    const finish = (failed: boolean): void => {
+      this.refreshFailed.set(failed);
+      this.loading.set(false);
+    };
     this.todayIso.set(date);
     this.loading.set(true);
     this.refreshFailed.set(false);
-
     try {
-      if (this.nativeSession) {
-        if (!identity) throw new Error('A current dashboard account is required.');
-        const snapshot = await readAccountDashboard(date, identity.id);
+      if (session) {
+        const handled = await dashboardTransport.refresh(ticket, {
+          current,
+          local: () => this.readDashboardValues(now, date),
+          publishNative: (snapshot) => this.publishNativeSnapshot(snapshot),
+          publishLocal: (values) => this.publishValues(values),
+          finish,
+        });
+        if (handled || !stillCurrent()) return;
+        if (!identity) throw Error('A current dashboard account is required.');
+        const snapshot = await readAccountDashboard(date, identity.id, dashboardTransport.read);
         if (!stillCurrent()) return;
         if (snapshot) {
-          this.totals.set(snapshot.totals);
-          this.loggedTotals.set(snapshot.loggedTotals);
-          this.weightSummary.set(
-            snapshot.weight.negativeZeroDelta
-              ? { ...snapshot.weight, deltaKg: -0 }
-              : snapshot.weight,
-          );
-          this.nutritionStreakDays.set(snapshot.streakDays);
-          this.workoutSummary.set(
-            toDashboardWorkoutSummary(snapshot.workout, snapshot.lastSession),
-          );
-          this.pendingMeal.set(snapshot.pendingMeal);
+          this.publishNativeSnapshot(snapshot);
+          finish(false);
           return;
         }
       }
-      const [totals, logged, weightSummary, nutritionStreakDays, workoutSummary, pendingMeal] =
-        await Promise.all([
-          this.nutritionQuery.dailyTotals(date),
-          this.nutritionQuery.loggedTotalsForDates([date]),
-          this.loadWeightSummary(),
-          this.loadNutritionStreak(now),
-          this.loadWorkoutSummary(now),
-          this.findPendingMeal(date),
-        ]);
-
-      if (!stillCurrent()) return;
-      this.totals.set(totals);
-      this.loggedTotals.set(logged.find((day) => day.date === date) ?? ZERO_TOTALS);
-      this.weightSummary.set(weightSummary);
-      this.nutritionStreakDays.set(nutritionStreakDays);
-      this.workoutSummary.set(workoutSummary);
-      this.pendingMeal.set(pendingMeal);
-    } catch {
-      if (stillCurrent()) this.refreshFailed.set(true);
-    } finally {
+      const values = await this.readDashboardValues(now, date);
       if (stillCurrent()) {
-        this.loading.set(false);
+        this.publishValues(values);
+        finish(false);
       }
+    } catch {
+      if (stillCurrent()) finish(true);
     }
+  }
+
+  private async readDashboardValues(now: Date, date: string): Promise<DashboardValues> {
+    const [totals, logged, weightSummary, nutritionStreakDays, workoutSummary, pendingMeal] =
+      await Promise.all([
+        this.nutritionQuery.dailyTotals(date),
+        this.nutritionQuery.loggedTotalsForDates([date]),
+        this.loadWeightSummary(),
+        this.loadNutritionStreak(now),
+        this.loadWorkoutSummary(now),
+        this.findPendingMeal(date),
+      ]);
+    return {
+      totals,
+      loggedTotals: logged.find((day) => day.date === date) ?? ZERO_TOTALS,
+      weightSummary,
+      nutritionStreakDays,
+      workoutSummary,
+      pendingMeal,
+    };
+  }
+
+  private publishNativeSnapshot(snapshot: NativeDashboardSummary): void {
+    this.publishValues({
+      totals: snapshot.totals,
+      loggedTotals: snapshot.loggedTotals,
+      weightSummary: snapshot.weight.negativeZeroDelta
+        ? { ...snapshot.weight, deltaKg: -0 }
+        : snapshot.weight,
+      nutritionStreakDays: snapshot.streakDays,
+      workoutSummary: toDashboardWorkoutSummary(snapshot.workout, snapshot.lastSession),
+      pendingMeal: snapshot.pendingMeal,
+    });
+  }
+
+  private publishValues(values: DashboardValues): void {
+    this.totals.set(values.totals);
+    this.loggedTotals.set(values.loggedTotals);
+    this.weightSummary.set(values.weightSummary);
+    this.nutritionStreakDays.set(values.nutritionStreakDays);
+    this.workoutSummary.set(values.workoutSummary);
+    this.pendingMeal.set(values.pendingMeal);
   }
 
   private async findPendingMeal(date: string): Promise<PendingMealTarget | null> {
@@ -403,6 +468,7 @@ export class DashboardStore {
     }
     const request = ++this.insightRequest;
     const key = this.insightKey();
+    const binding = this.refreshBinding();
     this.dailyAiLoading.set(true);
     try {
       const insight = await this.insightAi.generateDailyInsight(this.insightInput());
@@ -410,7 +476,8 @@ export class DashboardStore {
       this.savedInsight.set({ key, value: insight });
       return insight;
     } finally {
-      if (request === this.insightRequest) this.dailyAiLoading.set(false);
+      if (request === this.insightRequest && binding === this.refreshBinding())
+        this.dailyAiLoading.set(false);
     }
   }
 
