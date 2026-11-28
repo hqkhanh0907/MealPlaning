@@ -44,9 +44,9 @@ describe('logged meals on Android', () => {
     repo = TestBed.inject(PlannedDishRepository);
   });
   it('sends consumed status and fractional servings through the current native account', async () => {
-    await repo.markCompleted('planned');
-    await repo.editServings('planned', 1.5);
-    await repo.unmarkCompleted('planned');
+    expect(await repo.markCompleted('planned')).toBeUndefined();
+    expect(await repo.editServings('planned', 1.5)).toBeUndefined();
+    expect(await repo.unmarkCompleted('planned')).toBeUndefined();
     expect(apply.calls.allArgs().map(([value]) => value.command)).toEqual([
       { op: 'markCompleted', id: 'planned' },
       { op: 'editServings', id: 'planned', servings: 1.5 },

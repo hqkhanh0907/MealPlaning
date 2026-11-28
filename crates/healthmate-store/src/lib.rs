@@ -6,6 +6,7 @@ pub mod fitness;
 pub mod management;
 pub mod photo;
 
+pub mod meal_plan;
 pub mod meals;
 
 pub mod profile;

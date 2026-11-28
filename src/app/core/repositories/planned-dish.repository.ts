@@ -30,11 +30,21 @@ export class PlannedDishRepository {
   private readonly dayPlanRepository = inject(DayPlanRepository);
   private readonly mealLog = Capacitor.getPlatform() === 'android' ? inject(MealLogData) : null;
 
-  private writeLog(command: MealLogCommand, local: () => Promise<void>): Promise<void> {
+  private writeLog<T>(command: MealLogCommand, local: () => Promise<T>): Promise<T> {
     return this.mealLog ? this.mealLog.run(this.db, command, local) : local();
   }
 
   addToSlot(slotId: string, dishId: string, servings: number): Promise<PlannedDish> {
+    return this.writeLog({ op: 'addToSlot', slotId, dishId, servings }, () =>
+      this.addToSlotInDatabase(slotId, dishId, servings),
+    );
+  }
+
+  private addToSlotInDatabase(
+    slotId: string,
+    dishId: string,
+    servings: number,
+  ): Promise<PlannedDish> {
     return this.insertAtEndOfSlot({
       meal_slot_id: slotId,
       dish_id: dishId,
@@ -126,7 +136,7 @@ export class PlannedDishRepository {
    * Hybrid bidirectional CHECK and throw.
    */
   async markCompleted(plannedDishId: string): Promise<void> {
-    return this.writeLog({ op: 'markCompleted', id: plannedDishId }, () =>
+    await this.writeLog({ op: 'markCompleted', id: plannedDishId }, () =>
       this.markLocal(plannedDishId),
     );
   }
@@ -168,7 +178,7 @@ export class PlannedDishRepository {
    * (SNAP-05). Single transaction — partial update violates CHECK.
    */
   async unmarkCompleted(plannedDishId: string): Promise<void> {
-    return this.writeLog({ op: 'unmarkCompleted', id: plannedDishId }, () =>
+    await this.writeLog({ op: 'unmarkCompleted', id: plannedDishId }, () =>
       this.unmarkLocal(plannedDishId),
     );
   }
@@ -198,7 +208,7 @@ export class PlannedDishRepository {
    *     (the recipe may have changed since logging — Disaster B).
    */
   async editServings(plannedDishId: string, newServings: number): Promise<void> {
-    return this.writeLog({ op: 'editServings', id: plannedDishId, servings: newServings }, () =>
+    await this.writeLog({ op: 'editServings', id: plannedDishId, servings: newServings }, () =>
       this.editLocalServings(plannedDishId, newServings),
     );
   }
@@ -253,8 +263,17 @@ export class PlannedDishRepository {
     dishId: string,
     servings: number,
   ): Promise<PlannedDish> {
-    const targetSlot = await this.getSlotForDateMealType(date, mealType);
-    return this.addToSlot(targetSlot.id, dishId, servings);
+    const guard = this.mealLog?.guard();
+    const day = await this.dayPlanRepository.getOrCreateForDate(date);
+    guard?.();
+    return this.writeLog(
+      { op: 'addToDayMeal', dayId: day.id, mealType, dishId, servings },
+      async () => {
+        const slot = await this.getSlotForDay(day.id, mealType);
+        guard?.();
+        return this.addToSlotInDatabase(slot.id, dishId, servings);
+      },
+    );
   }
 
   /**
@@ -351,14 +370,15 @@ export class PlannedDishRepository {
     targetDate: string,
     targetMealType: MealType,
   ): Promise<PlannedDish> {
+    const guard = this.mealLog?.guard();
     const source = await this.db.getOne<PlannedDish>('SELECT * FROM planned_dish WHERE id = ?', [
       plannedDishId,
     ]);
+    guard?.();
     if (!source) {
       throw new Error(`planned_dish '${plannedDishId}' not found`);
     }
-    const targetSlot = await this.getSlotForDateMealType(targetDate, targetMealType);
-    return this.addToSlot(targetSlot.id, source.dish_id, source.servings);
+    return this.addToDateMealType(targetDate, targetMealType, source.dish_id, source.servings);
   }
 
   /**
@@ -584,16 +604,13 @@ export class PlannedDishRepository {
     );
   }
 
-  private async getSlotForDateMealType(date: string, mealType: MealType): Promise<MealSlotIdRow> {
-    const targetDayPlan = await this.dayPlanRepository.getOrCreateForDate(date);
+  private async getSlotForDay(dayId: string, mealType: MealType): Promise<MealSlotIdRow> {
     const targetSlot = await this.db.getOne<MealSlotIdRow>(
       'SELECT id FROM meal_slot WHERE day_plan_id = ? AND meal_type = ?',
-      [targetDayPlan.id, mealType],
+      [dayId, mealType],
     );
     if (!targetSlot) {
-      throw new Error(
-        `meal_slot for day_plan '${targetDayPlan.id}' / meal_type '${mealType}' missing`,
-      );
+      throw new Error(`meal_slot for day_plan '${dayId}' / meal_type '${mealType}' missing`);
     }
     return targetSlot;
   }

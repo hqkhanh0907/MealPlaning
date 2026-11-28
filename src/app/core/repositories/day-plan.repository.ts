@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { AccountSession } from '../account/account-session';
 import { NATIVE_CALENDAR_READ } from '../account/calendar-read';
+import { MealLogData } from '../account/meal-log-data';
 import { v4 as uuidv4 } from 'uuid';
 import {
   MEAL_TYPES,
@@ -57,21 +58,41 @@ export class DayPlanRepository {
   private readonly db = inject(Database);
   private readonly readNative = inject(NATIVE_CALENDAR_READ);
   private readonly session = Capacitor.getPlatform() === 'android' ? inject(AccountSession) : null;
+  private readonly mealLog = this.session ? inject(MealLogData) : null;
   private readonly pendingByDate = new Map<string, Promise<DayPlan>>();
 
+  private pendingKey(date: string): string {
+    return this.session
+      ? JSON.stringify([
+          this.session.current()?.id,
+          this.session.dataBinding(),
+          !!this.db.hasActiveTransaction,
+          date,
+        ])
+      : date;
+  }
+
   getOrCreateForDate(date: string): Promise<DayPlan> {
-    const pending = this.pendingByDate.get(date);
+    const key = this.pendingKey(date);
+    const pending = this.pendingByDate.get(key);
     if (pending) return pending;
-    const result = this.createIfMissing(date).finally(() => this.pendingByDate.delete(date));
-    this.pendingByDate.set(date, result);
+    const create = () => this.createIfMissing(date);
+    const work = this.mealLog
+      ? this.mealLog.run(this.db, { op: 'getOrCreateDay', date }, create)
+      : create();
+    const result = work.finally(() => this.pendingByDate.delete(key));
+    this.pendingByDate.set(key, result);
     return result;
   }
 
   private async createIfMissing(date: string): Promise<DayPlan> {
+    const guard = this.mealLog?.guard();
     const existing = await this.db.getOne<DayPlan>('SELECT * FROM day_plan WHERE date = ?', [date]);
+    guard?.();
     if (existing) return existing;
 
     return this.db.withTransaction(async () => {
+      guard?.();
       await this.db.execute(
         `INSERT INTO day_plan (id, date, target_calories, target_protein)
          VALUES (?, ?, ?, ?)
@@ -104,11 +125,12 @@ export class DayPlanRepository {
   }
 
   private async findDay(date: string, owner: string | null): Promise<DayPlanWithSlots | null> {
+    const key = this.pendingKey(date);
     if (owner !== null && !this.db.hasActiveTransaction) {
-      const creating = this.pendingByDate.get(date);
+      const creating = this.pendingByDate.get(key);
       if (creating) await creating;
       let days = await this.readNative(date, date, owner);
-      const pending = this.pendingByDate.get(date);
+      const pending = this.pendingByDate.get(key);
       if (days !== null && pending && pending !== creating) {
         await pending;
         days = await this.readNative(date, date, owner);
@@ -116,7 +138,7 @@ export class DayPlanRepository {
       if (days !== null && !this.db.hasActiveTransaction) return days[0] ?? null;
     }
     const existing = await this.db.getOne<DayPlan>('SELECT * FROM day_plan WHERE date = ?', [date]);
-    const pending = this.pendingByDate.get(date);
+    const pending = this.pendingByDate.get(key);
     const dayPlan = pending ? await pending : existing;
     if (!dayPlan) {
       return null;

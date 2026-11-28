@@ -3,7 +3,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, 
 use serde_json::Value;
 use uuid::Uuid;
 
-const MEAL_TYPES: [&str; 4] = ["breakfast", "lunch", "dinner", "snack"];
+pub(crate) const MEAL_TYPES: [&str; 4] = ["breakfast", "lunch", "dinner", "snack"];
 pub(crate) const PER_SERVING: &str = include_str!("per-serving.sql");
 
 pub fn ingredients(db: &Connection, query: &str) -> Result<Vec<Value>> {

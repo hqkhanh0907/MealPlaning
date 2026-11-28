@@ -12,6 +12,12 @@ pub fn execute(
     command: &Value,
     before_write: impl FnOnce() -> Result<()>,
 ) -> Result<Value> {
+    if matches!(
+        command["op"].as_str(),
+        Some("getOrCreateDay" | "addToSlot" | "addToDayMeal")
+    ) {
+        return crate::meal_plan::execute(directory, owner, database, command, before_write);
+    }
     let id = command["id"]
         .as_str()
         .ok_or_else(|| Error::InvalidInput("Expected planned dish id".into()))?;

@@ -30,7 +30,10 @@ describe('day-plan reads during a native outer transaction', () => {
       providers: [
         DayPlanRepository,
         { provide: Database, useValue: writer },
-        { provide: AccountSession, useValue: { current: signal({ id: 'an' }) } },
+        {
+          provide: AccountSession,
+          useValue: { current: signal({ id: 'an' }), dataBinding: () => 'one' },
+        },
         { provide: NATIVE_CALENDAR_READ, useValue: nativeRead },
       ],
     });

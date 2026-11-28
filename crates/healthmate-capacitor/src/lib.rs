@@ -16,6 +16,7 @@ mod database_jni;
 #[cfg(target_os = "android")]
 mod groq;
 pub mod meal_log;
+pub mod meal_plan;
 pub mod photo_capture;
 pub mod profile_data;
 pub mod seed_data;
