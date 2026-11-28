@@ -11,6 +11,8 @@ on:
       - 'server/**'
       - 'schema/**'
       - 'src/assets/seed/**'
+      - 'src/app/core/services/ai/daily-insight.oracle.cjs'
+      - 'package*.json'
   pull_request:
     paths:
       - '.github/workflows/rust.yml'
@@ -20,6 +22,8 @@ on:
       - 'server/**'
       - 'schema/**'
       - 'src/assets/seed/**'
+      - 'src/app/core/services/ai/daily-insight.oracle.cjs'
+      - 'package*.json'
   workflow_dispatch:
 
 permissions:
@@ -28,11 +32,16 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      DAILY_INSIGHT_ORACLE_REVISION: '1256c720d67d4402f8d7420861d89bde0978282b'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: git fetch --no-tags --depth=1 origin "$DAILY_INSIGHT_ORACLE_REVISION"
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt
       - run: cargo fmt --all -- --check
       - run: cargo test --locked --workspace
