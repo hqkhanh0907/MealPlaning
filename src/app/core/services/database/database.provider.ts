@@ -14,6 +14,7 @@ import { SeedLoader } from '../seed/seed-loader';
 import { AccountSession, accountDatabaseName } from '../../account/account-session';
 import { AccountSync } from '../../account/account-sync';
 import { CameraCapture } from '../camera/camera-capture';
+import { AngularSignedInRuntime } from '../../signed-in/angular-runtime';
 import { environment } from '../../../../environments/environment';
 
 export const SEED_STARTUP_DELAY_MS = 3000;
@@ -67,7 +68,7 @@ export function provideDatabaseService(): EnvironmentProviders {
           await sync.initialize(needsProfile);
           if (needsProfile) await profileStore.loadProfile();
 
-          setTimeout(() => {
+          const seed = (): void => {
             void seedLoader
               .run({ retryUnconfirmed: true })
               .then((inserted) => {
@@ -81,7 +82,13 @@ export function provideDatabaseService(): EnvironmentProviders {
                 // Seed failure must NOT block app startup — log + continue.
                 console.warn('[DatabaseProvider] seed load failed:', err);
               });
-          }, SEED_STARTUP_DELAY_MS);
+          };
+          if (
+            Capacitor.getPlatform() !== 'android' ||
+            !injector.get(AngularSignedInRuntime).databaseReady(seed)
+          ) {
+            setTimeout(seed, SEED_STARTUP_DELAY_MS);
+          }
         };
       },
       multi: true,

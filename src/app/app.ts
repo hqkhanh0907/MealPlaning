@@ -1,45 +1,40 @@
-import { LocalDay } from './core/stores/local-day';
 import { Component, DestroyRef, NgZone, afterNextRender, inject } from '@angular/core';
 import { IonApp, IonRouterOutlet } from '@ionic/angular/standalone';
-import { SplashScreen } from '@capacitor/splash-screen';
-import { StatusBar, Style } from '@capacitor/status-bar';
 import { Capacitor } from '@capacitor/core';
 
-import { Database } from './core/services/database/database';
-import { NetworkStore } from './core/stores/network.store';
-import { ProfileStore } from './core/stores/profile.store';
 import { Theme } from './core/services/theme/theme-service';
-import { ReminderCoordinator } from './core/services/notifications/reminder-coordinator';
-import { cleanupOldAiLogs } from './core/services/ai/ai-log';
 import { localIsoDate } from './core/utils/local-date';
 import { AccountSession } from './core/account/account-session';
-import { AccountSync } from './core/account/account-sync';
+import { AngularSignedInRuntime } from './core/signed-in/angular-runtime';
 
 @Component({
   selector: 'app-root',
   templateUrl: './app.html',
   styleUrl: './app.scss',
   imports: [IonApp, IonRouterOutlet],
-  host: {
-    '(document:visibilitychange)': 'onVisibilityChange()',
-    '(window:pageshow)': 'onVisibilityChange()',
-  },
 })
 export class App {
   private readonly account = inject(AccountSession);
-  private readonly sync = inject(AccountSync);
-  private readonly db = inject(Database);
-  private readonly network = inject(NetworkStore);
-  private readonly profileStore = inject(ProfileStore);
   private readonly themeService = inject(Theme);
-  private readonly reminders = inject(ReminderCoordinator);
   private readonly zone = inject(NgZone);
-  private readonly localDay = inject(LocalDay);
+  private readonly runtime = inject(AngularSignedInRuntime);
   private dateTimer?: number;
   private syncTimer?: number;
 
   constructor() {
+    const signedIn = this.runtime.prepare();
+    let fallbackNetworkStarted = false;
+    const visible = (): void => this.onVisibilityChange();
+    const listen = (): void => {
+      document.addEventListener('visibilitychange', visible);
+      window.addEventListener('pageshow', visible);
+    };
+    if (!signedIn) listen();
     inject(DestroyRef).onDestroy(() => {
+      this.runtime.dispose();
+      if (fallbackNetworkStarted) void this.runtime.host.network.stop();
+      document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('pageshow', visible);
       window.clearTimeout(this.dateTimer);
       window.clearInterval(this.syncTimer);
     });
@@ -50,56 +45,39 @@ export class App {
     this.themeService.apply('light');
 
     afterNextRender(() => {
+      if (signedIn && this.runtime.start()) return;
+      if (signedIn) listen();
       this.onVisibilityChange();
-      SplashScreen.hide();
+      this.runtime.host.splash();
       if (this.account.required && !this.account.current()) return;
-      if (Capacitor.isNativePlatform()) {
-        const color = getComputedStyle(document.documentElement)
-          .getPropertyValue('--ion-toolbar-background')
-          .trim();
-        void StatusBar.setBackgroundColor({ color });
-        void StatusBar.setStyle({ style: Style.Light });
-      }
-
-      // Phase 1.5B infra hooks — fire-and-forget; failures must NOT block UI.
-      void this.network.start();
+      if (Capacitor.isNativePlatform()) this.runtime.host.statusBar();
+      fallbackNetworkStarted = true;
+      void this.runtime.host.network.start();
       if (this.account.required) {
         this.zone.runOutsideAngular(() => {
           this.syncTimer = window.setInterval(() => {
-            if (!document.hidden) void this.sync.refreshStatus();
+            if (!document.hidden) this.runtime.host.status();
           }, 5_000);
         });
       }
-      // 30-day retention for ai_chat_log (xem ai-strategy.md §4.4).
-      void cleanupOldAiLogs(this.db, 30).catch((err) =>
-        console.warn('[App] cleanupOldAiLogs failed:', err),
-      );
+      this.runtime.host.cleanAi();
     });
   }
 
   protected onVisibilityChange(): void {
     window.clearTimeout(this.dateTimer);
     if (document.hidden) return;
-    if (Capacitor.isNativePlatform()) {
-      void this.reminders
-        .refresh()
-        .catch((err) => console.warn('[App] notification sync failed:', err));
-    }
+    if (Capacitor.isNativePlatform()) this.runtime.host.reminders();
     if (this.account.required && !this.account.current()) return;
     this.watchLocalDay();
-    if (this.account.required) void this.sync.refreshStatus();
+    if (this.account.required) this.runtime.host.status();
   }
 
   private watchLocalDay(previousDay?: string, quickChecks = 5): void {
     if (document.hidden) return;
     const now = new Date();
     const today = localIsoDate(now);
-    if (today !== previousDay) {
-      this.localDay.iso.set(today);
-      void this.profileStore
-        .refreshTargets(now)
-        .catch((err) => console.warn('[App] profile targets refresh failed:', err));
-    }
+    if (today !== previousDay) this.runtime.host.day(now, today);
     const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     // Android can publish a new time zone after the WebView becomes visible.
     const delay = Math.min(midnight.getTime() - now.getTime(), quickChecks > 0 ? 1000 : 60_000);

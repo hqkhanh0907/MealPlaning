@@ -27,6 +27,7 @@ mod region;
 mod reminder_rules;
 #[cfg(target_arch = "wasm32")]
 mod settings;
+pub mod signed_in_runtime;
 mod view;
 #[cfg(target_arch = "wasm32")]
 pub use browser::{DashboardHandle, mount_dashboard};

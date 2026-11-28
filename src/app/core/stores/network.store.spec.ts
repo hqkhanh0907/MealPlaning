@@ -75,6 +75,36 @@ describe('NetworkStore', () => {
     expect(removeSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('shares a pending registration and removes its handle if the shell is destroyed first', async () => {
+    let entered!: () => void;
+    let finish!: () => void;
+    const registering = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const waiting = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    addListenerSpy.and.callFake(
+      async (_event: string, callback: (status: { connected: boolean }) => void) => {
+        listenerCallback = callback;
+        entered();
+        await waiting;
+        return { remove: removeSpy };
+      },
+    );
+    const first = store.start();
+    const second = store.start();
+    await registering;
+    const stopped = store.stop();
+    finish();
+    await Promise.all([first, second, stopped]);
+    listenerCallback!({ connected: false });
+    expect(store.online()).toBeTrue();
+    expect(getStatusSpy).toHaveBeenCalledTimes(1);
+    expect(addListenerSpy).toHaveBeenCalledTimes(1);
+    expect(removeSpy).toHaveBeenCalledTimes(1);
+  });
+
   it('falls back to online=true when getStatus throws (web env)', async () => {
     const warnSpy = spyOn(console, 'warn');
     getStatusSpy.and.rejectWith(new Error('not available'));

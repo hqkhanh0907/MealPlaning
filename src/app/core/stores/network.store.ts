@@ -47,20 +47,35 @@ export class NetworkStore {
   readonly online = signal(true);
 
   private handle: PluginListenerHandle | undefined;
+  private generation = 0;
+  private pending: Promise<void> | undefined;
 
   /**
    * Subscribe to Capacitor network events. Idempotent — safe to call twice.
    * Reads the initial state synchronously and seeds the signal.
    */
-  async start(): Promise<void> {
-    if (this.handle) return;
+  start(): Promise<void> {
+    if (this.handle) return Promise.resolve();
+    if (this.pending) return this.pending;
+    const generation = ++this.generation;
+    this.pending = this.listen(generation).finally(() => {
+      if (generation === this.generation) this.pending = undefined;
+    });
+    return this.pending;
+  }
+
+  private async listen(generation: number): Promise<void> {
     try {
       const status = await this.plugin.getStatus();
+      if (generation !== this.generation) return;
       this.applyStatus(status);
-      this.handle = await this.plugin.addListener('networkStatusChange', (next) =>
-        this.applyStatus(next),
-      );
+      const handle = await this.plugin.addListener('networkStatusChange', (next) => {
+        if (generation === this.generation) this.applyStatus(next);
+      });
+      if (generation === this.generation) this.handle = handle;
+      else await handle.remove();
     } catch (err) {
+      if (generation !== this.generation) return;
       // Web / non-Capacitor environments may throw — assume online.
       console.warn('[NetworkStore] start failed, defaulting online:', err);
       this.online.set(true);
@@ -69,10 +84,12 @@ export class NetworkStore {
 
   /** Tear down listener (used in tests + on app shutdown). */
   async stop(): Promise<void> {
-    if (this.handle) {
-      await this.handle.remove();
-      this.handle = undefined;
-    }
+    this.generation++;
+    const handle = this.handle;
+    const pending = this.pending;
+    this.handle = undefined;
+    this.pending = undefined;
+    await Promise.all([handle?.remove(), pending]);
   }
 
   private applyStatus(status: ConnectionStatus): void {
