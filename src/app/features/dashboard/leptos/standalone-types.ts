@@ -14,7 +14,11 @@ export interface StandaloneSession {
   free(): void;
 }
 export interface StandaloneModule extends LeptosModule {
-  mountDashboardTabs(root: HTMLElement, go: (path: string) => void): { free(): void };
+  mountDashboardTabs(
+    root: HTMLElement,
+    go: (path: string) => void,
+    includeCalendar?: boolean,
+  ): { selectCalendar?(value: boolean): void; free(): void };
   openStandaloneDashboard(
     owner: string,
     generation: string,

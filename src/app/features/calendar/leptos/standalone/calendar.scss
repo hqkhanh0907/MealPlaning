@@ -1,0 +1,45 @@
+@use 'sass:meta';
+$root: 'app-leptos-calendar:is([data-rust-startup=calendar], [data-rust-retained=calendar])';
+#{$root} {
+  @include meta.load-css('../../calendar.page');
+  app-leptos-calendar-body {
+    display: block;
+  }
+  app-confirm-dialog {
+    @include meta.load-css('../../../../shared/components/confirm-dialog/confirm-dialog');
+  }
+  app-confirm-eat-modal {
+    @include meta.load-css('../../../../shared/components/confirm-eat-modal/confirm-eat-modal');
+  }
+  app-dish-context-menu-modal {
+    @include meta.load-css(
+      '../../../../shared/components/dish-context-menu-modal/dish-context-menu-modal'
+    );
+  }
+  app-date-picker-modal {
+    @include meta.load-css('../../../../shared/components/date-picker-modal/date-picker-modal');
+  }
+  app-meal-slot-picker-modal {
+    @include meta.load-css(
+      '../../../../shared/components/meal-slot-picker-modal/meal-slot-picker-modal'
+    );
+  }
+}
+@scope (#{$root} app-leptos-calendar-body) {
+  @include meta.load-css('../../components/meal-slot-card/meal-slot-card');
+  @include meta.load-css('../../components/empty-day-state/empty-day-state');
+  @include meta.load-css('../../components/day-summary-card/day-summary-card');
+  @include meta.load-css('../../components/day-row/day-row');
+  @include meta.load-css('../../../../shared/components/calorie-ring/calorie-ring');
+  @include meta.load-css('../../../../shared/components/macro-row/macro-row');
+  @include meta.load-css('../../../../shared/components/status-pill/status-pill');
+}
+.standalone-calendar-logging {
+  @include meta.load-css('../../components/logging-modal/logging-modal');
+  .logging-picker-body {
+    display: contents;
+  }
+  app-search-toolbar {
+    @include meta.load-css('../../../../shared/components/search-toolbar/search-toolbar');
+  }
+}

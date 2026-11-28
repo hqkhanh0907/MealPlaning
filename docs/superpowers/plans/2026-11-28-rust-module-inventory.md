@@ -10,9 +10,9 @@ Ngày 28/11/2026. Khanh đã chọn Capacitor + Leptos cho Android. Mốc Git l�
 |---|---|---|
 | Máy chủ | API, phiên, trang quản trị và SQLite chạy trong `healthmate-server`. Hai bộ test kiểm tài khoản mới và đồng bộ hai máy. | Nghiệm thu dùng database mới. |
 | Đăng nhập và thiết lập | Leptos mở màn Đăng nhập, tạo hồ sơ và mở Tổng quan cho tài khoản đã có hồ sơ. | Android bàn giao cho Angular khi người dùng đi sang các màn còn dùng host cũ. |
-| Tổng quan và Lịch ăn | Rust điều phối Tổng quan, ảnh, đọc lịch ngày và tuần, ghi bữa, hoàn tác, sao chép và thay kế hoạch ăn. | Angular còn điều khiển trang Lịch ăn và các hộp thoại của trang. |
+| Tổng quan và Lịch ăn | Leptos mở trực tiếp cả hai tab. Rust điều khiển lịch ngày, tuần, ghi bữa, hoàn tác và sao chép. | TypeScript nối SQLite, Capacitor và hộp thoại Ionic. |
 | Quản lý | Rust đọc, thêm, sửa và xóa nguyên liệu, công thức và các liên kết nguyên liệu. | Biểu mẫu và hộp thoại Quản lý còn cần Angular. |
-| Tập luyện và Cài đặt | Rust xử lý buổi đang tập, bản nháp hiệp, thời gian nghỉ, ghi hiệp và số liệu lịch sử. | Tạo buổi, chỉnh giáo án, các biểu mẫu và luồng điều hướng còn dùng mã cũ. |
+| Tập luyện và Cài đặt | Rust tạo buổi, ghi hiệp, thay bài và lưu kết quả sau tập. | Angular còn điều phối các màn tập, chỉnh giáo án và Cài đặt. |
 | SQLite và đồng bộ | Rust khởi tạo SQLite của từng tài khoản. Khi xác nhận đến trễ, Rust hợp nhất các thay đổi trong giao dịch của Android. | Worker Java vẫn gửi yêu cầu và ghi trạng thái đồng bộ. |
 | Lịch nhắc | Rust tính lịch và Capacitor giao cho Android. Sau reboot và mở khóa, hệ điều hành đã phát nhắc bữa tối và nhắc tuần trước khi mở ứng dụng. | Android giữ lịch, quyền và việc phát thông báo. |
 
@@ -76,6 +76,23 @@ Cây bản dựng `cbaaede1690666466c457b2dc63ef7962fa57317` có 300 tệp TypeS
 | `src/app/features/dashboard/leptos/entry.ts`, `src/app/features/dashboard/leptos/enabled.ts`, `src/app/features/dashboard/leptos/document.ts`, `src/app/features/dashboard/leptos/resident.ts` | Chọn điểm vào Android, mở Dashboard Rust và giữ phiên màn hình khi đi sang màn khác. |
 | `src/app/features/dashboard/leptos/standalone-host.ts`, `src/app/features/dashboard/leptos/standalone-platform.ts`, `src/app/features/dashboard/leptos/standalone-types.ts` | Chuyển thao tác của bộ điều khiển Rust tới WebView, plugin ảnh, SQLite và nhà cung cấp AI. |
 | `src/app/features/dashboard/leptos/angular-navigation.ts`, `src/app/features/dashboard/leptos/retained.page.ts` | Bàn giao cho Ionic Router khi đi sang màn chưa chuyển. Khi quay lại, host gắn lại cùng Dashboard. |
+
+## Phạm vi của bản Lịch ăn độc lập
+
+Cây Git `b26a2986` có 317 tệp TypeScript theo cùng bộ lọc. Bảng này bổ sung 17 tệp và ghi vai trò của chúng trên Android.
+
+| Tệp TypeScript | Vai trò hiện tại |
+|---|---|
+| `src/app/core/account/meal-data-port.ts`, `src/app/core/account/native-calendar-read.ts`, `src/app/core/account/native-catalog-port.ts` | Gọi plugin theo tài khoản để đọc danh mục, đọc lịch và ghi bữa. |
+| `src/app/core/services/database/borrowed-writer.ts`, `src/app/core/services/database/document-account-database.ts` | Dùng kết nối của tài khoản. Thao tác bên trong giao dịch dùng cùng kết nối đang ghi. |
+| `src/app/core/repositories/day-plan-rows.ts`, `src/app/core/repositories/planned-dish-rows.ts` | Chia sẻ thao tác SQLite giữa repository Angular và tab Lịch ăn độc lập. |
+| `src/app/core/services/nutrition/daily-totals.ts` | Cung cấp số liệu dinh dưỡng theo ngày cho các nơi gọi. |
+| `src/app/core/services/ai/calendar-day-request.ts`, `src/app/core/services/ai/calendar-menu-request.ts`, `src/app/features/calendar/leptos/standalone/proposal.ts` | Nối dữ liệu bữa, yêu cầu do Rust chuẩn bị và phản hồi Groq với giao diện. |
+| `src/app/features/calendar/leptos/standalone/data.ts`, `src/app/features/calendar/leptos/standalone/types.ts` | Nối bộ điều khiển Leptos với dữ liệu và vòng đời tài khoản. |
+| `src/app/features/calendar/leptos/standalone/enabled.ts`, `src/app/features/calendar/leptos/standalone/panel.ts`, `src/app/features/calendar/leptos/standalone/retained.page.ts` | Mở tab độc lập và gắn lại tab khi quay về từ màn dùng Angular. |
+| `src/app/features/calendar/leptos/standalone/surface.ts` | Đăng ký biểu tượng, hiển thị hộp thoại Ionic và chuyển thao tác sang Rust. |
+
+[Kết quả Lịch ăn trên Android 17](2026-11-29-rust-calendar-startup.md) và [đối chiếu các thao tác tập luyện](2026-11-29-rust-workout-movements.md).
 
 ## Phạm vi kiểm kê ban đầu
 

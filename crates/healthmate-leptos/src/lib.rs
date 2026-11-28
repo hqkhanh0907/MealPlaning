@@ -10,6 +10,8 @@ pub mod calendar_navigation;
 #[cfg(target_arch = "wasm32")]
 mod calendar_proposal;
 #[cfg(target_arch = "wasm32")]
+mod calendar_startup;
+#[cfg(target_arch = "wasm32")]
 mod daily_insight;
 #[cfg(target_arch = "wasm32")]
 mod dashboard_photo_draft;

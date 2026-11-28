@@ -43,16 +43,27 @@ export function dashboardElements(): void {
 export function mountDashboardHost(
   wasm: StandaloneModule,
   go: (path: string) => void,
-): { page: HTMLElement; free(): void } {
+  includeCalendar = false,
+): {
+  page: HTMLElement;
+  calendar: HTMLElement | null;
+  selectCalendar(show: boolean): void;
+  free(): void;
+} {
   document.documentElement.classList.add('ion-ce');
   initialize();
   dashboardElements();
   const outer = document.createElement('ion-app');
   document.querySelector('app-root')!.replaceChildren(outer);
   delete document.documentElement.dataset['theme'];
-  const frame = wasm.mountDashboardTabs(outer, go);
+  const frame = wasm.mountDashboardTabs(outer, go, includeCalendar);
   const page = outer.querySelector<HTMLElement>('app-leptos-dashboard')!;
-  return { page, free: () => frame.free() };
+  return {
+    page,
+    calendar: outer.querySelector('app-leptos-calendar'),
+    selectCalendar: (show) => frame.selectCalendar?.(show),
+    free: () => frame.free(),
+  };
 }
 export async function dashboardToast(text: string): Promise<void> {
   const toast = document.createElement('ion-toast');

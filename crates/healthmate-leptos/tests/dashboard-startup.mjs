@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { basename, extname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -155,266 +155,301 @@ try {
     'utf8',
   );
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: fixture });
-  for (const route of ['/', '/tabs', '/tabs/dashboard']) {
-    await cdp('Page.navigate', { url: origin + route });
-    await wait(
-      () => visible('[data-rust-startup=dashboard] .dashboard-hero'),
-      'cold route ' + route,
-    );
-    const view = await snapshot();
-    assert.equal(view.url, '/tabs/dashboard');
-    assert.equal(view.angular, false);
-    assert.deepEqual(
-      view.resources.filter((n) => angular.has(n)),
-      [],
-    );
-    assert.ok(view.hero.includes('200 kcal'));
-    report[route] = { cold: true, angularResources: 0 };
-  }
-  await textClick('button', 'Nhận xét của AI');
-  await wait(() => ev("document.body.innerText.includes('Ghi nhận thử')"), 'AI insight');
-  await click('button[aria-label="Chụp hoặc chọn ảnh món ăn"]');
-  await wait(() => visible('#photo-name-0'), 'photo review');
-  await ev(
-    "const n=document.querySelector('#photo-name-0');n.value='Món riêng được sửa';n.dispatchEvent(new Event('input',{bubbles:true}));",
-  );
-  const before = await snapshot();
-  await click('[data-testid=tab-calendar]');
-  await wait(() => visible('app-leptos-calendar'), 'explicit handoff to Calendar');
-  assert.ok((await snapshot()).angular);
-  const firstAngularNavigation = await ev('history.state.navigationId');
-  assert.ok(
-    firstAngularNavigation >= 2,
-    'the Ionic outlet first receives Dashboard, then the target route',
-  );
-  report.firstAngularNavigation = firstAngularNavigation;
-  await ev('history.back()');
-  await wait(
-    () => visible('[data-rust-retained=dashboard] #photo-name-0'),
-    'same-document Back restores the draft',
-  );
-  const after = await snapshot();
-  assert.equal(after.timeOrigin, before.timeOrigin);
-  assert.equal(after.draft, 'Món riêng được sửa');
-  assert.equal(after.insight, before.insight);
-  report.sameDocumentBack = true;
-  await textClick('.photo-card__actions ion-button', 'Lưu vào nhật ký');
-  await wait(async () => !(await visible('#photo-name-0')), 'successful native save closes draft');
-  await click('[data-testid=tab-calendar]');
-  await wait(
-    () =>
-      ev(
-        "[...document.querySelectorAll('app-leptos-calendar')].some(e=>!e.closest('.ion-page-hidden')&&e.innerText.includes('Món riêng được sửa'))",
-      ),
-    'previously mounted Calendar refreshes the new saved meal',
-  );
-  report.cachedCalendarAfterPhoto = true;
-  await click('[data-testid=tab-dashboard]');
-  await wait(
-    () => visible('[data-rust-retained=dashboard] .dashboard-hero'),
-    'return after saved photo',
-  );
-  await click('button.add-today-meal');
-  await wait(() => visible('app-leptos-calendar'), 'Calendar requested a particular date');
-  await wait(() => visible('.msp-sheet'), 'Calendar consumed the bound add-meal request');
-  report.afterCalendarHandoff = {
-    url: await ev('location.pathname'),
-    states: await ev('Object.keys(history.state||{})'),
-  };
-  await textClick('.msp-chip', 'Trưa');
-  await textClick('button,ion-button', 'Tạo món mới');
-  await wait(() => visible('#dish-field-name'), 'Calendar creates a new dish editor');
-  await ev(
-    "const f=document.querySelector('#dish-field-name');f.value='Tên chưa lưu';f.dispatchEvent(new Event('input',{bubbles:true}));",
-  );
-  await ev('history.back()');
-  await wait(() => visible('.dialog-btn-cancel'), 'unsaved dish guard prevents leaving the editor');
-  await click('.dialog-btn-cancel');
-  await wait(
-    () =>
-      ev(
-        "location.pathname.endsWith('/dish/new') && document.querySelector('#dish-field-name')?.value==='Tên chưa lưu'",
-      ),
-    'cancel discard preserves the form and URL',
-  );
-  report.dirtyGuard = true;
-  await wait(
-    async () =>
-      (await calls()).some(
-        (c) => c.p === 'MealPlanSeed' && c.m === 'apply' && c.op === 'seedFoodCatalog',
-      ),
-    'single delayed seed after same-document handoff',
-  );
-  const lifecycle = await calls();
-  assert.equal(
-    lifecycle.filter((c) => c.p === 'MealPlanSeed' && c.m === 'apply' && c.op === 'seedFoodCatalog')
-      .length,
-    1,
-  );
-  assert.equal(
-    lifecycle.filter(
-      (c) => c.p === 'LocalNotifications' && ['requestPermissions', 'schedule'].includes(c.m),
-    ).length,
-    0,
-  );
-  report.lifecycle = { seedOnce: true, noPermissionPrompt: true };
-  await ev("sessionStorage.setItem('dashboardScenario','pending-photo')");
-  await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
-  await wait(
-    () => visible('[data-photo-resume="saved-fixture"]'),
-    'only metadata listed for previous photo',
-  );
-  assert.ok(!(await calls()).some((c) => c.p === 'MealPlanGroq' && c.m === 'generate'));
-  await click('[data-photo-discard="waiting-fixture"]');
-  await wait(
-    async () => !(await visible('[data-photo-discard="waiting-fixture"]')),
-    'discard a waiting metadata item',
-  );
-  await click('[data-photo-resume="saved-fixture"]');
-  await wait(() => visible('#photo-name-0'), 'explicit recovery authorization');
-  await ev(
-    "const f=document.querySelector('#photo-name-0');f.value='  Bún đã sửa  ';f.dispatchEvent(new Event('input',{bubbles:true}));const g=document.querySelector('#photo-grams-0');g.value='81.25';g.dispatchEvent(new Event('input',{bubbles:true}));const m=document.querySelector('#photo-meal-type');m.value='snack';m.dispatchEvent(new Event('change',{bubbles:true}));",
-  );
-  await textClick('.photo-card__actions ion-button', 'Lưu vào nhật ký');
-  await wait(
-    () => ev("document.body.innerText.includes('Khẩu phần vừa sửa vẫn còn để thử lại')"),
-    'failed save keeps review',
-  );
-  assert.equal(await ev("document.querySelector('#photo-name-0').value"), '  Bún đã sửa  ');
-  await textClick('.photo-card__actions ion-button', 'Lưu vào nhật ký');
-  await wait(async () => !(await visible('#photo-name-0')), 'second native save closes review');
-  const photoCalls = (await calls()).filter((x) => x.p === 'MealPlanPhoto');
-  assert.ok(photoCalls.some((c) => c.m === 'read' && c.confirm === true));
-  const saved = photoCalls.filter((c) => c.m === 'save');
-  assert.equal(saved.length, 2);
-  assert.ok(
-    saved.every(
-      (c) =>
-        c.meal === 'snack' &&
-        c.capture === 'saved-fixture' &&
-        c.confirm === false &&
-        c.rows[0][0] === 'Bún đã sửa' &&
-        c.rows[0][1] === 81.25,
-    ),
-  );
-  report.photoRecovery = { pendingOnly: true, authorizedRead: true, retriedSave: true };
-  for (const mode of ['offline', 'read-error']) {
-    await ev("sessionStorage.setItem('dashboardScenario'," + JSON.stringify(mode) + ')');
-    await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
-    if (mode === 'offline')
+  if (process.argv[5] === 'calendar') {
+    const { calendarStartup } = await import('./calendar-startup.mjs');
+    await calendarStartup({ cdp, ev, visible, click, textClick, wait, origin, angular, report });
+  } else {
+    for (const route of ['/', '/tabs', '/tabs/dashboard']) {
+      await cdp('Page.navigate', { url: origin + route });
       await wait(
-        () =>
-          ev(
-            "!!document.querySelector('[data-rust-startup=dashboard]') && document.body.innerText.includes('Cần kết nối mạng')",
-          ),
-        'signed-in runtime reports offline',
+        () => visible('[data-rust-startup=dashboard] .dashboard-hero'),
+        'cold route ' + route,
       );
-    else
-      await wait(
-        () => visible('[data-rust-startup=dashboard] .dashboard-error'),
-        'failed SQLite can be retried without bootstrap',
+      const view = await snapshot();
+      assert.equal(view.url, '/tabs/dashboard');
+      assert.equal(view.angular, false);
+      assert.deepEqual(
+        view.resources.filter((n) => angular.has(n)),
+        [],
       );
-    const s = await snapshot();
-    assert.equal(s.angular, false);
-    assert.deepEqual(
-      s.resources.filter((n) => angular.has(n)),
-      [],
+      assert.ok(view.hero.includes('200 kcal'));
+      report[route] = { cold: true, angularResources: 0 };
+    }
+    await textClick('button', 'Nhận xét của AI');
+    await wait(() => ev("document.body.innerText.includes('Ghi nhận thử')"), 'AI insight');
+    await click('button[aria-label="Chụp hoặc chọn ảnh món ăn"]');
+    await wait(() => visible('#photo-name-0'), 'photo review');
+    await ev(
+      "const n=document.querySelector('#photo-name-0');n.value='Món riêng được sửa';n.dispatchEvent(new Event('input',{bubbles:true}));",
     );
-    report[mode] = true;
-  }
-  await ev("sessionStorage.removeItem('dashboardScenario')");
-  await cdp('Page.navigate', { url: origin + '/settings/body?keep=1' });
-  await wait(
-    () =>
-      ev(
-        "location.pathname==='/settings/body'&&location.search==='?keep=1'&&!!document.querySelector('[ng-version]')",
-      ),
-    'direct deep link remains in its shell',
-  );
-  report.deepLink = true;
-  for (const [selector, route] of [
-    ['[data-testid=tab-management]', '/tabs/management'],
-    ['[data-testid=tab-fitness]', '/training/today'],
-    ['ion-header ion-buttons ion-button', '/settings'],
-    ['a[href="/tabs/calendar"]', '/tabs/calendar'],
-  ]) {
-    await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
+    const before = await snapshot();
+    await click('ion-header ion-buttons ion-button');
     await wait(
-      () => visible('[data-rust-startup=dashboard] .dashboard-hero'),
-      'standalone before ' + route,
+      () => ev("location.pathname==='/settings' && !!document.querySelector('[ng-version]')"),
+      'first push to Settings',
     );
-    await click(selector);
+    assert.ok((await snapshot()).angular);
+    const firstAngularNavigation = await ev('history.state.navigationId');
+    assert.ok(
+      firstAngularNavigation >= 2,
+      'the Ionic outlet first receives Dashboard, then the target route',
+    );
+    report.firstAngularNavigation = firstAngularNavigation;
+    await ev('history.back()');
+    await wait(
+      () => visible('[data-rust-retained=dashboard] #photo-name-0'),
+      'same-document Back restores the draft',
+    );
+    const after = await snapshot();
+    assert.equal(after.timeOrigin, before.timeOrigin);
+    assert.equal(after.draft, 'Món riêng được sửa');
+    assert.equal(after.insight, before.insight);
+    report.sameDocumentBack = true;
+    await click('[data-testid=tab-calendar]');
+    await wait(
+      () => visible('app-leptos-calendar .calendar-swipe-area'),
+      'mount Calendar before saving the photo',
+    );
+    await click('[data-testid=tab-dashboard]');
+    await wait(
+      () => visible('[data-rust-retained=dashboard] #photo-name-0'),
+      'draft survives a round trip through Calendar',
+    );
+    await textClick('.photo-card__actions ion-button', 'Lưu vào nhật ký');
+    await wait(
+      async () => !(await visible('#photo-name-0')),
+      'successful native save closes draft',
+    );
+    await click('[data-testid=tab-calendar]');
     await wait(
       () =>
         ev(
-          'location.pathname===' +
-            JSON.stringify(route) +
-            " && !!document.querySelector('[ng-version]')",
+          "[...document.querySelectorAll('app-leptos-calendar')].some(e=>!e.closest('.ion-page-hidden')&&e.innerText.includes('Món riêng được sửa'))",
         ),
-      'real destination ' + route,
+      'previously mounted Calendar refreshes the new saved meal',
     );
-  }
-  report.tabsAndSettings = true;
-  await ev("sessionStorage.setItem('dashboardScenario','pending-meal')");
-  await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
-  await wait(() => visible('a.today-primary-action'), 'pending meal action');
-  await click('a.today-primary-action');
-  await wait(
-    () => ev("document.activeElement?.getAttribute('data-planned-dish-action')==='pending-dish'"),
-    'Calendar focuses the actual pending dish',
-  );
-  report.pendingMealFocus = true;
-  await ev("sessionStorage.removeItem('dashboardScenario')");
-  await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
-  await wait(
-    () => visible('[data-rust-startup=dashboard] .dashboard-hero'),
-    'before historical deep link',
-  );
-  const old = '/settings/body?q=a%2Fb%20c&flag=x%26y#section-two';
-  await ev(
-    "history.pushState({navigationId:9,previous:'qa'},''," +
-      JSON.stringify(old) +
-      ");history.pushState({navigationId:10},'','/tabs/dashboard');history.back()",
-  );
-  await wait(
-    () => ev("location.pathname==='/settings/body' && !!document.querySelector('[ng-version]')"),
-    'popstate enters Angular settings',
-  );
-  const locationAfter = await ev('location.pathname+location.search+location.hash');
-  assert.equal(locationAfter, old);
-  report.backWithQueryAndFragment = locationAfter;
-
-  await ev("sessionStorage.setItem('dashboardScenario','missing')");
-  await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
-  await wait(
-    () =>
-      ev(
-        "document.documentElement.dataset.dashboardStartupFallback==='summary-unavailable' && !!document.querySelector('[ng-version]')",
+    report.cachedCalendarAfterPhoto = true;
+    await click('[data-testid=tab-dashboard]');
+    await wait(
+      () => visible('[data-rust-retained=dashboard] .dashboard-hero'),
+      'return after saved photo',
+    );
+    await click('button.add-today-meal');
+    await wait(() => visible('app-leptos-calendar'), 'Calendar requested a particular date');
+    await wait(() => visible('.msp-sheet'), 'Calendar consumed the bound add-meal request');
+    report.afterCalendarHandoff = {
+      url: await ev('location.pathname'),
+      states: await ev('Object.keys(history.state||{})'),
+    };
+    await textClick('.msp-chip', 'Trưa');
+    await textClick('button,ion-button', 'Tạo món mới');
+    await wait(() => visible('#dish-field-name'), 'Calendar creates a new dish editor');
+    await ev(
+      "const f=document.querySelector('#dish-field-name');f.value='Tên chưa lưu';f.dispatchEvent(new Event('input',{bubbles:true}));",
+    );
+    await ev('history.back()');
+    await wait(
+      () => visible('.dialog-btn-cancel'),
+      'unsaved dish guard prevents leaving the editor',
+    );
+    await click('.dialog-btn-cancel');
+    await wait(
+      () =>
+        ev(
+          "location.pathname.endsWith('/dish/new') && document.querySelector('#dish-field-name')?.value==='Tên chưa lưu'",
+        ),
+      'cancel discard preserves the form and URL',
+    );
+    report.dirtyGuard = true;
+    await wait(
+      async () =>
+        (await calls()).some(
+          (c) => c.p === 'MealPlanSeed' && c.m === 'apply' && c.op === 'seedFoodCatalog',
+        ),
+      'single delayed seed after same-document handoff',
+    );
+    const lifecycle = await calls();
+    assert.equal(
+      lifecycle.filter(
+        (c) => c.p === 'MealPlanSeed' && c.m === 'apply' && c.op === 'seedFoodCatalog',
+      ).length,
+      1,
+    );
+    assert.equal(
+      lifecycle.filter(
+        (c) => c.p === 'LocalNotifications' && ['requestPermissions', 'schedule'].includes(c.m),
+      ).length,
+      0,
+    );
+    report.lifecycle = { seedOnce: true, noPermissionPrompt: true };
+    await ev("sessionStorage.setItem('dashboardScenario','pending-photo')");
+    await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
+    await wait(
+      () => visible('[data-photo-resume="saved-fixture"]'),
+      'only metadata listed for previous photo',
+    );
+    assert.ok(!(await calls()).some((c) => c.p === 'MealPlanGroq' && c.m === 'generate'));
+    await click('[data-photo-discard="waiting-fixture"]');
+    await wait(
+      async () => !(await visible('[data-photo-discard="waiting-fixture"]')),
+      'discard a waiting metadata item',
+    );
+    await click('[data-photo-resume="saved-fixture"]');
+    await wait(() => visible('#photo-name-0'), 'explicit recovery authorization');
+    await ev(
+      "const f=document.querySelector('#photo-name-0');f.value='  Bún đã sửa  ';f.dispatchEvent(new Event('input',{bubbles:true}));const g=document.querySelector('#photo-grams-0');g.value='81.25';g.dispatchEvent(new Event('input',{bubbles:true}));const m=document.querySelector('#photo-meal-type');m.value='snack';m.dispatchEvent(new Event('change',{bubbles:true}));",
+    );
+    await textClick('.photo-card__actions ion-button', 'Lưu vào nhật ký');
+    await wait(
+      () => ev("document.body.innerText.includes('Khẩu phần vừa sửa vẫn còn để thử lại')"),
+      'failed save keeps review',
+    );
+    assert.equal(await ev("document.querySelector('#photo-name-0').value"), '  Bún đã sửa  ');
+    await textClick('.photo-card__actions ion-button', 'Lưu vào nhật ký');
+    await wait(async () => !(await visible('#photo-name-0')), 'second native save closes review');
+    const photoCalls = (await calls()).filter((x) => x.p === 'MealPlanPhoto');
+    assert.ok(photoCalls.some((c) => c.m === 'read' && c.confirm === true));
+    const saved = photoCalls.filter((c) => c.m === 'save');
+    assert.equal(saved.length, 2);
+    assert.ok(
+      saved.every(
+        (c) =>
+          c.meal === 'snack' &&
+          c.capture === 'saved-fixture' &&
+          c.confirm === false &&
+          c.rows[0][0] === 'Bún đã sửa' &&
+          c.rows[0][1] === 81.25,
       ),
-    'unsupported native summary returns to the compatible shell',
-  );
-  report.compatibilityFallback = true;
-  await ev("sessionStorage.setItem('dashboardScenario','held-insight')");
-  await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
-  await wait(
-    () => visible('[data-rust-startup=dashboard] .dashboard-hero'),
-    'cold route before revocation',
-  );
-  await textClick('button', 'Nhận xét của AI');
-  await wait(() => ev("typeof window.dashboardFinishInsight==='function'"), 'pending provider');
-  await ev("sessionStorage.setItem('dashboardRevoked','yes');window.dashboardFinishInsight()");
-  await wait(
-    () => visible('[data-rust-startup=account] form'),
-    'revoked actor leaves the Dashboard',
-  );
-  assert.equal(await ev("document.body.innerText.includes('Ghi nhận thử')"), false);
-  report.revocation = true;
+    );
+    report.photoRecovery = { pendingOnly: true, authorizedRead: true, retriedSave: true };
+    for (const mode of ['offline', 'read-error']) {
+      await ev("sessionStorage.setItem('dashboardScenario'," + JSON.stringify(mode) + ')');
+      await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
+      if (mode === 'offline')
+        await wait(
+          () =>
+            ev(
+              "!!document.querySelector('[data-rust-startup=dashboard]') && document.body.innerText.includes('Cần kết nối mạng')",
+            ),
+          'signed-in runtime reports offline',
+        );
+      else
+        await wait(
+          () => visible('[data-rust-startup=dashboard] .dashboard-error'),
+          'failed SQLite can be retried without bootstrap',
+        );
+      const s = await snapshot();
+      assert.equal(s.angular, false);
+      assert.deepEqual(
+        s.resources.filter((n) => angular.has(n)),
+        [],
+      );
+      report[mode] = true;
+    }
+    await ev("sessionStorage.removeItem('dashboardScenario')");
+    await cdp('Page.navigate', { url: origin + '/settings/body?keep=1' });
+    await wait(
+      () =>
+        ev(
+          "location.pathname==='/settings/body'&&location.search==='?keep=1'&&!!document.querySelector('[ng-version]')",
+        ),
+      'direct deep link remains in its shell',
+    );
+    report.deepLink = true;
+    for (const [selector, route] of [
+      ['[data-testid=tab-management]', '/tabs/management'],
+      ['[data-testid=tab-fitness]', '/training/today'],
+      ['ion-header ion-buttons ion-button', '/settings'],
+      ['a[href="/tabs/calendar"]', '/tabs/calendar'],
+    ]) {
+      await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
+      await wait(
+        () => visible('[data-rust-startup=dashboard] .dashboard-hero'),
+        'standalone before ' + route,
+      );
+      await click(selector);
+      await wait(
+        () =>
+          ev(
+            'location.pathname===' +
+              JSON.stringify(route) +
+              (route === '/tabs/calendar'
+                ? " && !!document.querySelector('app-leptos-calendar .calendar-swipe-area')"
+                : " && !!document.querySelector('[ng-version]')"),
+          ),
+        'real destination ' + route,
+      );
+    }
+    report.tabsAndSettings = true;
+    await ev("sessionStorage.setItem('dashboardScenario','pending-meal')");
+    await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
+    await wait(() => visible('a.today-primary-action'), 'pending meal action');
+    await click('a.today-primary-action');
+    await wait(
+      () => ev("document.activeElement?.getAttribute('data-planned-dish-action')==='pending-dish'"),
+      'Calendar focuses the actual pending dish',
+    );
+    report.pendingMealFocus = true;
+    await ev("sessionStorage.removeItem('dashboardScenario')");
+    await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
+    await wait(
+      () => visible('[data-rust-startup=dashboard] .dashboard-hero'),
+      'before historical deep link',
+    );
+    const old = '/settings/body?q=a%2Fb%20c&flag=x%26y#section-two';
+    await ev(
+      "history.pushState({navigationId:9,previous:'qa'},''," +
+        JSON.stringify(old) +
+        ");history.pushState({navigationId:10},'','/tabs/dashboard');history.back()",
+    );
+    await wait(
+      () => ev("location.pathname==='/settings/body' && !!document.querySelector('[ng-version]')"),
+      'popstate enters Angular settings',
+    );
+    const locationAfter = await ev('location.pathname+location.search+location.hash');
+    assert.equal(locationAfter, old);
+    report.backWithQueryAndFragment = locationAfter;
+
+    await ev("sessionStorage.setItem('dashboardScenario','missing')");
+    await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
+    await wait(
+      () =>
+        ev(
+          "document.documentElement.dataset.dashboardStartupFallback==='summary-unavailable' && !!document.querySelector('[ng-version]')",
+        ),
+      'unsupported native summary returns to the compatible shell',
+    );
+    report.compatibilityFallback = true;
+    await ev("sessionStorage.setItem('dashboardScenario','held-insight')");
+    await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
+    await wait(
+      () => visible('[data-rust-startup=dashboard] .dashboard-hero'),
+      'cold route before revocation',
+    );
+    await textClick('button', 'Nhận xét của AI');
+    await wait(() => ev("typeof window.dashboardFinishInsight==='function'"), 'pending provider');
+    await ev("sessionStorage.setItem('dashboardRevoked','yes');window.dashboardFinishInsight()");
+    await wait(
+      () => visible('[data-rust-startup=account] form'),
+      'revoked actor leaves the Dashboard',
+    );
+    assert.equal(await ev("document.body.innerText.includes('Ghi nhận thử')"), false);
+    report.revocation = true;
+  }
   report.errors = errors;
   assert.deepEqual(errors, [], 'unexpected errors in document handoff or route');
   if (reportFile) await writeFile(reportFile, JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report));
 } catch (error) {
   const observed = ws ? await snapshot().catch(() => null) : null;
+  if (process.argv[5] === 'calendar' && ws)
+    console.error(
+      JSON.stringify(
+        await ev(
+          "({calDebug:window.calDebug,history:history.state,active:document.activeElement?.outerHTML.slice(0,160),targets:[...document.querySelectorAll('[data-planned-dish-action]')].map(e=>[e.getAttribute('data-planned-dish-action'),e.closest('[data-meal]')?.getAttribute('data-meal')]),calendar:document.querySelector('app-leptos-calendar:not(.ion-page-hidden)')?.innerText?.slice(-700),overlays:[...document.querySelectorAll('ion-alert,ion-modal')].map(x=>({text:x.innerText?.slice(-600),shadow:x.shadowRoot?.textContent?.trim().slice(-300),buttons:[...x.querySelectorAll('button')].slice(-6).map(b=>[b.innerText,b.disabled,b.getBoundingClientRect().height])})),operations:(window.calendarPortCalls||[]).slice(-14)})",
+        ).catch(() => null),
+      ),
+    );
   const recent = ws ? (await calls().catch(() => [])).slice(-20) : [];
   console.error(
     JSON.stringify({
@@ -427,6 +462,12 @@ try {
   process.exitCode = 1;
 } finally {
   ws?.close();
+  const stopped =
+    chrome.exitCode !== null || chrome.signalCode !== null
+      ? Promise.resolve()
+      : new Promise((r) => chrome.once('exit', r));
   chrome.kill();
   await new Promise((r) => server.close(r));
+  await stopped;
+  await rm(profile, { recursive: true, force: true, maxRetries: 3 });
 }

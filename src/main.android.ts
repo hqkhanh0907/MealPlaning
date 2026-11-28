@@ -3,6 +3,7 @@ import { SplashScreen } from '@capacitor/splash-screen';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import type { AccountAuthPort } from './app/core/account/account-auth-port';
 import { loadLeptosModule, type LeptosModule } from './app/core/leptos-module';
+import { standaloneCalendarEnabled } from './app/features/calendar/leptos/standalone/enabled';
 import { standaloneDashboardEnabled } from './app/features/dashboard/leptos/enabled';
 import type { DashboardEntrance } from './app/features/dashboard/leptos/document';
 import type { StandaloneModule } from './app/features/dashboard/leptos/standalone-types';
@@ -62,7 +63,12 @@ async function launch(): Promise<void> {
           case 'hasLegacy':
             return Object.hasOwn(localStorage, 'mealplan.session.v1');
           case 'dashboardStart':
-            if (!standaloneDashboardEnabled) return;
+            if (
+              !standaloneDashboardEnabled ||
+              (location.pathname.replace(/\/$/, '') === '/tabs/calendar' &&
+                !standaloneCalendarEnabled)
+            )
+              return;
             return import('./app/features/dashboard/leptos/entry').then((m) =>
               m.enterDashboard(
                 wasm as StartupModule & StandaloneModule,

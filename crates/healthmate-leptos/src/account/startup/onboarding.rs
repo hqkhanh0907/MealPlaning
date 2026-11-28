@@ -203,8 +203,10 @@ async fn existing(s: &Session, profile: JsValue, prepared: bool) -> Result<JsVal
     let path = call(&s.bridge, "path", &JsValue::NULL)?
         .as_string()
         .unwrap_or_default();
-    if !matches!(path.trim_end_matches('/'), "" | "/tabs" | "/tabs/dashboard")
-        || field(&profile, "onboarding_completed").as_f64() != Some(1.)
+    if !matches!(
+        path.trim_end_matches('/'),
+        "" | "/tabs" | "/tabs/dashboard" | "/tabs/calendar"
+    ) || field(&profile, "onboarding_completed").as_f64() != Some(1.)
     {
         return Ok(JsValue::UNDEFINED);
     }

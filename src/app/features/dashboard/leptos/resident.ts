@@ -1,3 +1,6 @@
+import type { CalendarEntry } from '../../../core/account/calendar-navigation';
+import type { CalendarPanel } from '../../calendar/leptos/standalone/panel';
+import type { UserProfile } from '../../../core/models/user-profile.model';
 import type { StandaloneSession } from './standalone-types';
 export type DashboardNavigation = (
   target: string,
@@ -7,6 +10,13 @@ export interface ResidentDashboard {
   binding: string;
   session: StandaloneSession;
   mount(host: HTMLElement, go: DashboardNavigation, stillWanted: () => boolean): Promise<boolean>;
+  mountCalendar?: (
+    host: HTMLElement,
+    go: DashboardNavigation,
+    stillWanted: () => boolean,
+    entry: CalendarEntry | null,
+    context: () => { day: string; profile: UserProfile | null; online: boolean },
+  ) => Promise<CalendarPanel | null>;
   leave(host: HTMLElement): void;
   dispose(): void;
 }

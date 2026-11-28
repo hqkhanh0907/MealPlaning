@@ -1,6 +1,6 @@
-mod browser;
+pub(crate) mod browser;
 mod meals;
-mod picker;
+pub(crate) mod picker;
 mod summary;
 mod view;
 mod week;
