@@ -20,6 +20,7 @@ import { NutritionStore } from '../../../core/stores/nutrition.store';
 import { AiAvailability } from '../../../shared/ai-availability';
 import CalendarPage from '../calendar.page';
 import LeptosCalendarPage from './calendar.page';
+import { loadCalendarRenderer } from './calendar-renderer';
 
 const date = '2026-11-28';
 const dish: PlannedDishWithEffective = {
@@ -163,6 +164,7 @@ describe('Calendar page Angular and Leptos', () => {
       ],
     }).compileComponents();
     TestBed.inject(LocalDay).iso.set(date);
+    await loadCalendarRenderer();
     const old = TestBed.createComponent(CalendarPage),
       next = TestBed.createComponent(LeptosCalendarPage);
     const legacy: HTMLElement = old.nativeElement,
@@ -173,8 +175,13 @@ describe('Calendar page Angular and Leptos', () => {
       await settle();
       expect(overview(rust)).toEqual(overview(legacy));
     }
-    await compare();
-    await next.whenStable();
+    next.detectChanges();
+    const deadline = performance.now() + 5000;
+    while (!rust.querySelector('[data-calendar-renderer=leptos]')) {
+      if (performance.now() >= deadline) throw Error('Leptos did not mount the Calendar page.');
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      next.detectChanges();
+    }
     await compare();
     expect(rust.querySelector('[data-calendar-renderer=leptos]')).not.toBeNull();
     expect(rust.querySelector('app-calendar')).toBeNull();
