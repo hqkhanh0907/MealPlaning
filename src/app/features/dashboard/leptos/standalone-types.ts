@@ -3,6 +3,7 @@ export interface DashboardActor {
   id: string;
   generation: string;
 }
+export type DocumentTab = 'dashboard' | 'calendar' | 'management';
 export interface StandaloneSession {
   attach(host: HTMLElement): void;
   detach(): void;
@@ -18,7 +19,8 @@ export interface StandaloneModule extends LeptosModule {
     root: HTMLElement,
     go: (path: string) => void,
     includeCalendar?: boolean,
-  ): { selectCalendar?(value: boolean): void; free(): void };
+    includeManagement?: boolean,
+  ): { selectTab?(tab: DocumentTab): void; selectCalendar?(value: boolean): void; free(): void };
   openStandaloneDashboard(
     owner: string,
     generation: string,

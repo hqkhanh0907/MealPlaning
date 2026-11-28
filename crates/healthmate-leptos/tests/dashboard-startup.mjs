@@ -158,6 +158,9 @@ try {
   if (process.argv[5] === 'calendar') {
     const { calendarStartup } = await import('./calendar-startup.mjs');
     await calendarStartup({ cdp, ev, visible, click, textClick, wait, origin, angular, report });
+  } else if (process.argv[5] === 'management') {
+    const { managementStartup } = await import('./management-startup.mjs');
+    await managementStartup({ cdp, ev, visible, click, wait, origin, angular, report });
   } else {
     for (const route of ['/', '/tabs', '/tabs/dashboard']) {
       await cdp('Page.navigate', { url: origin + route });
@@ -373,9 +376,11 @@ try {
           ev(
             'location.pathname===' +
               JSON.stringify(route) +
-              (route === '/tabs/calendar'
-                ? " && !!document.querySelector('app-leptos-calendar .calendar-swipe-area')"
-                : " && !!document.querySelector('[ng-version]')"),
+              (route === '/tabs/management'
+                ? " && !!document.querySelector('app-leptos-catalog .management-shell')"
+                : route === '/tabs/calendar'
+                  ? " && !!document.querySelector('app-leptos-calendar .calendar-swipe-area')"
+                  : " && !!document.querySelector('[ng-version]')"),
           ),
         'real destination ' + route,
       );

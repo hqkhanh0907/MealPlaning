@@ -205,7 +205,7 @@ async fn existing(s: &Session, profile: JsValue, prepared: bool) -> Result<JsVal
         .unwrap_or_default();
     if !matches!(
         path.trim_end_matches('/'),
-        "" | "/tabs" | "/tabs/dashboard" | "/tabs/calendar"
+        "" | "/tabs" | "/tabs/dashboard" | "/tabs/calendar" | "/tabs/management"
     ) || field(&profile, "onboarding_completed").as_f64() != Some(1.)
     {
         return Ok(JsValue::UNDEFINED);

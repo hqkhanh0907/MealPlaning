@@ -5,6 +5,7 @@ import { CatalogRead, type CatalogCommand, type CatalogValue } from '../account/
 import { CatalogWrite, type CatalogMutation } from '../account/catalog-write';
 import type { IngredientModel } from '../models/management.model';
 import { Database } from '../services/database/database';
+import { ingredientRows, listReferences, removeListRow } from './management-list-rows';
 import { normalize as normalizeForMatch } from '../utils/fuzzy-match';
 
 /**
@@ -51,26 +52,10 @@ export class IngredientRepository {
   }
 
   async list(): Promise<IngredientListItem[]> {
-    return this.read({ op: 'list' }, () =>
-      this.db.query<IngredientRow>('SELECT * FROM ingredient ORDER BY name COLLATE NOCASE ASC'),
-    );
+    return this.read({ op: 'list' }, () => ingredientRows(this.db));
   }
-
   async searchByName(query: string): Promise<IngredientListItem[]> {
-    return this.read({ op: 'searchByName', query }, async () => {
-      const term = normalizeForMatch(query);
-      const rows = await this.db.query<IngredientRow & { direct_match: number }>(
-        'SELECT *, name LIKE ? AS direct_match FROM ingredient ORDER BY name COLLATE NOCASE ASC',
-        [`%${query}%`],
-      );
-      const matches: IngredientListItem[] = [];
-      for (const { direct_match, ...ingredient } of rows) {
-        if (direct_match || (term && normalizeForMatch(ingredient.name).includes(term))) {
-          matches.push(ingredient);
-        }
-      }
-      return matches;
-    });
+    return this.read({ op: 'searchByName', query }, () => ingredientRows(this.db, query));
   }
 
   /**
@@ -216,17 +201,13 @@ export class IngredientRepository {
 
   async delete(id: string): Promise<void> {
     await this.write({ op: 'deleteIngredient', id }, () =>
-      this.db.execute('DELETE FROM ingredient WHERE id = ?', [id]),
+      removeListRow(this.db, 'ingredients', id),
     );
   }
 
   async countDishReferences(id: string): Promise<number> {
-    return this.read({ op: 'countDishReferences', id }, async () => {
-      const row = await this.db.getOne<{ ref_count: number }>(
-        'SELECT COUNT(*) AS ref_count FROM dish_ingredient WHERE ingredient_id = ?',
-        [id],
-      );
-      return row?.ref_count ?? 0;
-    });
+    return this.read({ op: 'countDishReferences', id }, () =>
+      listReferences(this.db, 'ingredients', id),
+    );
   }
 }

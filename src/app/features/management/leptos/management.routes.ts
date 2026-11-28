@@ -2,8 +2,10 @@ import type { Type } from '@angular/core';
 import type { Routes } from '@angular/router';
 import { unsavedChangesGuard } from '../../../core/guards/unsaved-changes-guard';
 import { loadManagement } from './renderer';
+import { retainedManagement } from './standalone/resident';
 
 async function list(): Promise<Type<unknown>> {
+  if (retainedManagement()) return (await import('./standalone/retained.page')).default;
   try {
     await loadManagement();
   } catch {

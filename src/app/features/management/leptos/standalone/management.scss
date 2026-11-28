@@ -1,0 +1,10 @@
+@use 'sass:meta';
+@use '../catalog.page';
+
+app-leptos-catalog[data-standalone-management] app-confirm-dialog {
+  @include meta.load-css('../../../../shared/components/confirm-dialog/confirm-dialog');
+}
+
+.management-retained-surface {
+  display: contents;
+}

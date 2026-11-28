@@ -25,6 +25,7 @@ mod fitness;
 #[cfg(target_arch = "wasm32")]
 mod groq_request;
 mod management;
+pub mod management_startup;
 #[cfg(target_arch = "wasm32")]
 mod menu_suggestion;
 mod model;

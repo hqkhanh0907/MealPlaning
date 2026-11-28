@@ -68,10 +68,14 @@ pub(super) fn view(data: ReadSignal<Catalog>, send: Action) -> impl IntoView {
                 on:keydown=close
                 on:click=move |_| send.run(("create", String::new()))
             >
-                <ion-icon
-                    aria-hidden="true"
-                    name=move || if menu.get() { "close-outline" } else { "add-outline" }
-                ></ion-icon>
+                <Show
+                    when=move || menu.get()
+                    fallback=|| {
+                        view! { <ion-icon aria-hidden="true" name="add-outline"></ion-icon> }
+                    }
+                >
+                    <ion-icon aria-hidden="true" name="close-outline"></ion-icon>
+                </Show>
                 {move || if ingredients.get() { "Thêm nguyên liệu" } else { "Tạo món" }}
             </button>
             <Show when=move || menu.get()>
@@ -128,15 +132,14 @@ pub(super) fn view(data: ReadSignal<Catalog>, send: Action) -> impl IntoView {
                         }
                         prop:value=move || query.get()
                         on:input=move |e| {
-                            send
-                                .run((
-                                    if ingredients.get_untracked() {
-                                        "searchIngredients"
-                                    } else {
-                                        "searchDishes"
-                                    },
-                                    event_target_value(&e),
-                                ))
+                            send.run((
+                                if ingredients.get_untracked() {
+                                    "searchIngredients"
+                                } else {
+                                    "searchDishes"
+                                },
+                                event_target_value(&e),
+                            ))
                         }
                     />
                     <Show when=move || !query.get().is_empty()>
@@ -145,15 +148,14 @@ pub(super) fn view(data: ReadSignal<Catalog>, send: Action) -> impl IntoView {
                             type="button"
                             aria-label="Xóa tìm kiếm"
                             on:click=move |_| {
-                                send
-                                    .run((
-                                        if ingredients.get_untracked() {
-                                            "searchIngredients"
-                                        } else {
-                                            "searchDishes"
-                                        },
-                                        String::new(),
-                                    ))
+                                send.run((
+                                    if ingredients.get_untracked() {
+                                        "searchIngredients"
+                                    } else {
+                                        "searchDishes"
+                                    },
+                                    String::new(),
+                                ))
                             }
                         >
                             <span class="search-clear-dot">

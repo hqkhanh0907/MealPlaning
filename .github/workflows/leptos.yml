@@ -67,6 +67,7 @@ jobs:
           node crates/healthmate-leptos/tests/account-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json"
           node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json"
           node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/calendar-startup.json" calendar
+          node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/management-startup.json" management
       - name: Verify account-scoped native reads
         run: |
           cargo fmt --manifest-path crates/healthmate-capacitor/Cargo.toml --check

@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { DishIngredientModel, DishListItem, DishModel } from '../models/management.model';
 import type { DishSource, DishType, MealTag } from '../models/management.types';
 import { Database } from '../services/database/database';
+import { dishRows, listReferences, removeListRow } from './management-list-rows';
 import { DISH_PER_SERVING } from './dish-per-serving.sql';
 import {
   DishIngredientRepository,
@@ -38,20 +39,10 @@ export class DishRepository {
   }
 
   async list(): Promise<DishListItem[]> {
-    return this.read({ op: 'listDishes' }, () =>
-      this.db.query<DishListItem>(
-        `SELECT * FROM ${DISH_PER_SERVING} ORDER BY name COLLATE NOCASE ASC`,
-      ),
-    );
+    return this.read({ op: 'listDishes' }, () => dishRows(this.db));
   }
-
   async searchByName(query: string): Promise<DishListItem[]> {
-    return this.read({ op: 'searchDishes', query }, () =>
-      this.db.query<DishListItem>(
-        `SELECT * FROM ${DISH_PER_SERVING} WHERE name LIKE ? ORDER BY name COLLATE NOCASE ASC`,
-        [`%${query}%`],
-      ),
-    );
+    return this.read({ op: 'searchDishes', query }, () => dishRows(this.db, query));
   }
 
   /**
@@ -103,7 +94,7 @@ export class DishRepository {
     }
 
     const guard = this.native?.guard();
-    const insert = () =>
+    const insert = (): Promise<void> =>
       this.db.withTransaction(async () => {
         await this.db.execute(
           `INSERT INTO dish (
@@ -145,7 +136,7 @@ export class DishRepository {
     }
 
     const guard = this.native?.guard();
-    const local = () => this.updateLocal(id, data, ingredients);
+    const local = (): Promise<void> => this.updateLocal(id, data, ingredients);
     if (this.native)
       await this.native.write(
         this.db,
@@ -192,7 +183,7 @@ export class DishRepository {
   }
 
   async delete(id: string): Promise<void> {
-    const local = () => this.db.execute('DELETE FROM dish WHERE id = ?', [id]);
+    const local = (): Promise<void> => removeListRow(this.db, 'dishes', id);
     if (this.native) await this.native.write(this.db, { op: 'deleteRecipe', id }, local);
     else await local();
   }
@@ -217,12 +208,8 @@ export class DishRepository {
   }
 
   async countReferences(id: string): Promise<number> {
-    return this.read({ op: 'countPlannedDishReferences', id }, async () => {
-      const row = await this.db.getOne<{ ref_count: number }>(
-        'SELECT COUNT(*) AS ref_count FROM planned_dish WHERE dish_id = ?',
-        [id],
-      );
-      return row?.ref_count ?? 0;
-    });
+    return this.read({ op: 'countPlannedDishReferences', id }, () =>
+      listReferences(this.db, 'dishes', id),
+    );
   }
 }

@@ -1,5 +1,9 @@
 import type { CalendarModule } from '../../calendar/leptos/standalone/types';
 import type { openCalendarPanel, CalendarPanel } from '../../calendar/leptos/standalone/panel';
+import type {
+  createManagementPanel,
+  ManagementPanel,
+} from '../../management/leptos/standalone/panel';
 import { dashboardDocument, type DashboardNavigation } from './resident';
 import type { UserProfile } from '../../../core/models/user-profile.model';
 import { App } from '@capacitor/app';
@@ -11,7 +15,7 @@ import {
 } from '../../../core/account/calendar-navigation';
 import { dashboardElements, mountDashboardHost } from './standalone-host';
 import { standaloneOperations } from './standalone-platform';
-import type { DashboardActor, StandaloneModule } from './standalone-types';
+import type { DashboardActor, DocumentTab, StandaloneModule } from './standalone-types';
 
 export interface DashboardEntrance {
   ownerId: string;
@@ -43,6 +47,7 @@ export async function openDashboardDocument(
   identity: () => Promise<AccountReply>,
   prepare: Prepare,
   createCalendar?: typeof openCalendarPanel,
+  createManagement?: typeof createManagementPanel,
 ): Promise<{ visible(): void; free(): void }> {
   const actor: DashboardActor = { id: input.ownerId, generation: input.generation };
   const binding = JSON.stringify([actor.id, actor.generation]);
@@ -53,11 +58,23 @@ export async function openDashboardDocument(
     frame: ReturnType<typeof mountDashboardHost> | undefined,
     slot: Attached | undefined;
   let calendar: CalendarPanel | undefined;
+  let management: ManagementPanel | undefined;
+  let loadingManagement: Promise<ManagementPanel> | undefined;
+  let navigationVersion = 0;
   let mountedDashboard: HTMLElement | undefined;
-  let activeTab: 'calendar' | 'dashboard' =
-    createCalendar && location.pathname.replace(/\/$/, '') === '/tabs/calendar'
-      ? 'calendar'
-      : 'dashboard';
+  function localTab(path: string): DocumentTab | null {
+    switch (path.replace(/\/$/, '')) {
+      case '/tabs/dashboard':
+        return 'dashboard';
+      case '/tabs/calendar':
+        return createCalendar ? 'calendar' : null;
+      case '/tabs/management':
+        return createManagement ? 'management' : null;
+      default:
+        return null;
+    }
+  }
+  let activeTab: DocumentTab = localTab(location.pathname) ?? 'dashboard';
   let profile = input.profile,
     connected = true;
   let runtime: DocumentServices | undefined;
@@ -87,13 +104,15 @@ export async function openDashboardDocument(
     slot = undefined;
     calendar?.free();
     calendar = undefined;
+    management?.dispose();
+    management = undefined;
     state.free();
     if (dashboardDocument.resident?.binding === binding) dashboardDocument.resident = null;
   };
   const reset = (): void => {
     if (!live) return;
     for (const el of document.querySelectorAll(
-      '[data-rust-startup=dashboard],[data-rust-startup=calendar]',
+      '[data-rust-startup=dashboard],[data-rust-startup=calendar],[data-rust-startup=management]',
     ))
       el.setAttribute('hidden', '');
     queueMicrotask(() => {
@@ -107,17 +126,31 @@ export async function openDashboardDocument(
     entry: CalendarEntry | null,
     alreadyMoved = false,
   ): Promise<boolean> => {
+    const version = ++navigationVersion;
     if (!(await current())) {
       reset();
       return false;
     }
-    if (transferring) return false;
+    if (transferring || version !== navigationVersion) return false;
     const path = target.split(/[?#]/, 1)[0].replace(/\/$/, '');
-    if (standalone && createCalendar && (path === '/tabs/calendar' || path === '/tabs/dashboard')) {
-      const tab = path === '/tabs/calendar' ? 'calendar' : 'dashboard';
+    let tab = localTab(path);
+    if (standalone && tab === 'management' && !management) {
+      try {
+        await ensureManagement();
+      } catch {
+        if (!(await current())) {
+          reset();
+          return false;
+        }
+        document.documentElement.dataset['managementStartupFallback'] = 'initialization';
+        tab = null;
+      }
+      if (!live || version !== navigationVersion) return false;
+    }
+    if (standalone && (createCalendar || createManagement) && tab) {
       if (tab === activeTab && !entry) return true;
       const display = async (navState?: Record<string, string>): Promise<boolean> => {
-        if (!frame || !(await current())) return false;
+        if (!frame || !(await current()) || version !== navigationVersion) return false;
         if (!alreadyMoved) {
           if (tab === activeTab) history.replaceState(navState ?? {}, '', target);
           else history.pushState({ ...navState, healthmateLocalTab: true }, '', target);
@@ -125,11 +158,14 @@ export async function openDashboardDocument(
         const requested =
           tab === 'calendar' ? (takeCalendarEntry(binding, history.state) ?? null) : null;
         if (tab !== activeTab && activeTab === 'calendar') calendar?.suspend();
+        if (tab !== activeTab && activeTab === 'management') management?.detach();
         activeTab = tab;
-        frame.selectCalendar(tab === 'calendar');
+        frame.select(tab);
         if (tab === 'calendar') {
           if (!frame.calendar) return false;
           await ensureCalendar().mount(frame.calendar, requested);
+        } else if (tab === 'management') {
+          if (!(await mountManagement())) return false;
         } else {
           if (mountedDashboard !== frame.page) {
             state.attach(frame.page);
@@ -148,10 +184,11 @@ export async function openDashboardDocument(
         transferring = true;
         const previous = alreadyMoved ? '/tabs/' + activeTab : location.href;
         const before = alreadyMoved ? null : history.state;
-        // Ionic needs a Dashboard entry in its own outlet before it can pop Settings on Android Back.
+        // Ionic needs the source page in its outlet before Android Back can pop the destination.
         standalone = false;
         state.detach();
         calendar?.detach();
+        management?.detach();
         frame?.free();
         frame = undefined;
         mountedDashboard = undefined;
@@ -235,6 +272,48 @@ export async function openDashboardDocument(
     }
     return calendar;
   };
+  const ensureManagement = async (): Promise<ManagementPanel | undefined> => {
+    if (!createManagement) return;
+    if (!management) {
+      loadingManagement ??= createManagement(
+        {
+          ownerId: actor.id,
+          generation: actor.generation,
+          isCurrent: () => live && dashboardDocument.resident?.binding === binding,
+          expire: reset,
+          identity,
+        },
+        (path) => route(path, null),
+        () => {
+          calendar?.refresh();
+          notifyCalendar?.(binding);
+          if (!transferring && activeTab === 'dashboard')
+            void state.visible().catch(() => undefined);
+        },
+      )
+        .then(async (panel) => {
+          if (!(await current())) {
+            panel.dispose();
+            reset();
+            throw Error('Tài khoản đã thay đổi.');
+          }
+          management = panel;
+          return panel;
+        })
+        .finally(() => {
+          loadingManagement = undefined;
+        });
+    }
+    return management ?? loadingManagement;
+  };
+  const mountManagement = async (): Promise<boolean> => {
+    const host = frame?.management;
+    const panel = await ensureManagement();
+    if (!standalone || activeTab !== 'management' || !host?.isConnected || !panel) return false;
+    panel.attach(host);
+    await panel.enter();
+    return live && activeTab === 'management' && host.isConnected;
+  };
   const mountCold = async (): Promise<void> => {
     frame = mountDashboardHost(
       wasm,
@@ -242,13 +321,16 @@ export async function openDashboardDocument(
         void route(path, null);
       },
       !!createCalendar,
+      !!createManagement,
     );
-    frame.selectCalendar(activeTab === 'calendar');
+    frame.select(activeTab);
     if (activeTab === 'calendar' && frame.calendar) {
       await ensureCalendar().mount(
         frame.calendar,
         takeCalendarEntry(binding, history.state) ?? null,
       );
+    } else if (activeTab === 'management') {
+      if (!(await mountManagement())) throw Error('Management could not open.');
     } else {
       state.attach(frame.page);
       mountedDashboard = frame.page;
@@ -256,6 +338,7 @@ export async function openDashboardDocument(
     back = App.addListener('backButton', ({ canGoBack }) => {
       if (!live || !standalone || transferring) return;
       if (activeTab === 'calendar' && calendar?.back()) return;
+      if (activeTab === 'management' && management?.hasOverlay() && management.back()) return;
       if (standalone && history.state?.healthmateLocalTab) return;
       if (canGoBack) history.back();
       else void App.exitApp();
@@ -338,6 +421,7 @@ export async function openDashboardDocument(
     changed: () => {
       if (live && standalone) {
         if (activeTab === 'calendar') calendar?.refresh();
+        else if (activeTab === 'management') void management?.invalidate().catch(() => undefined);
         else void state.visible().catch(() => undefined);
       }
     },
@@ -376,6 +460,7 @@ export async function openDashboardDocument(
         return;
       }
       if (activeTab === 'calendar') calendar?.refresh();
+      else if (activeTab === 'management') void management?.invalidate().catch(() => undefined);
       else void state.visible().catch(() => undefined);
     },
     free: dispose,

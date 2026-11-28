@@ -11,7 +11,7 @@ Ngày 28/11/2026. Khanh đã chọn Capacitor + Leptos cho Android. Mốc Git l�
 | Máy chủ | API, phiên, trang quản trị và SQLite chạy trong `healthmate-server`. Hai bộ test kiểm tài khoản mới và đồng bộ hai máy. | Nghiệm thu dùng database mới. |
 | Đăng nhập và thiết lập | Leptos mở màn Đăng nhập, tạo hồ sơ và mở Tổng quan cho tài khoản đã có hồ sơ. | Android bàn giao cho Angular khi người dùng đi sang các màn còn dùng host cũ. |
 | Tổng quan và Lịch ăn | Leptos mở trực tiếp cả hai tab. Rust điều khiển lịch ngày, tuần, ghi bữa, hoàn tác và sao chép. | TypeScript nối SQLite, Capacitor và hộp thoại Ionic. |
-| Quản lý | Rust đọc, thêm, sửa và xóa nguyên liệu, công thức và các liên kết nguyên liệu. | Biểu mẫu và hộp thoại Quản lý còn cần Angular. |
+| Quản lý | Leptos mở danh mục, lọc, tìm kiếm và điều khiển các hộp thoại xóa. Rust đọc và ghi nguyên liệu, công thức và liên kết. | Trình sửa món và nguyên liệu vẫn mở qua Angular. |
 | Tập luyện và Cài đặt | Rust tạo buổi, ghi hiệp, thay bài và lưu kết quả sau tập. | Angular còn điều phối các màn tập, chỉnh giáo án và Cài đặt. |
 | SQLite và đồng bộ | Rust khởi tạo SQLite của từng tài khoản. Khi xác nhận đến trễ, Rust hợp nhất các thay đổi trong giao dịch của Android. | Worker Java vẫn gửi yêu cầu và ghi trạng thái đồng bộ. |
 | Lịch nhắc | Rust tính lịch và Capacitor giao cho Android. Sau reboot và mở khóa, hệ điều hành đã phát nhắc bữa tối và nhắc tuần trước khi mở ứng dụng. | Android giữ lịch, quyền và việc phát thông báo. |
@@ -93,6 +93,20 @@ Cây Git `b26a2986` có 317 tệp TypeScript theo cùng bộ lọc. Bảng này 
 | `src/app/features/calendar/leptos/standalone/surface.ts` | Đăng ký biểu tượng, hiển thị hộp thoại Ionic và chuyển thao tác sang Rust. |
 
 [Kết quả Lịch ăn trên Android 17](2026-11-29-rust-calendar-startup.md) và [đối chiếu các thao tác tập luyện](2026-11-29-rust-workout-movements.md).
+
+## Các mô-đun của bản danh mục độc lập và đồng bộ thủ công
+
+Cây ứng viên `bf6600c7` có 324 tệp theo bộ lọc trên. Bảy tệp bổ sung nối điều khiển Rust với Android.
+
+| Tệp TypeScript | Vai trò trên Android |
+|---|---|
+| `src/app/core/account/sync-controller.ts` | Chuyển trạng thái đồng bộ, lựa chọn xử lý xung đột và kết quả native cho Rust. |
+| `src/app/core/repositories/management-list-rows.ts` | Đọc và xóa dòng trên cùng kết nối SQLite khi giao dịch ngoài đang mở. |
+| `src/app/features/management/leptos/standalone/data.ts` | Đọc theo tài khoản và xác nhận kết quả xóa khi mất phản hồi. |
+| `src/app/features/management/leptos/standalone/enabled.ts`, `src/app/features/management/leptos/standalone/panel.ts` | Nối route danh mục với bộ điều khiển, biểu tượng và hộp thoại. |
+| `src/app/features/management/leptos/standalone/resident.ts`, `src/app/features/management/leptos/standalone/retained.page.ts` | Giữ bộ lọc khi mở trình sửa, rồi đọc lại danh mục khi quay về. |
+
+[Đối chiếu danh mục](2026-11-29-rust-management-startup.md) và [đồng bộ thủ công](2026-11-29-rust-settings-startup.md).
 
 ## Phạm vi kiểm kê ban đầu
 

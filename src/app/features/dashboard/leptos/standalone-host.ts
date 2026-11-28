@@ -20,7 +20,7 @@ import {
   sparklesOutline,
 } from 'ionicons/icons';
 import { defineDashboardElements } from '../leptos-elements';
-import type { StandaloneModule } from './standalone-types';
+import type { DocumentTab, StandaloneModule } from './standalone-types';
 
 export function dashboardElements(): void {
   defineDashboardElements();
@@ -44,10 +44,12 @@ export function mountDashboardHost(
   wasm: StandaloneModule,
   go: (path: string) => void,
   includeCalendar = false,
+  includeManagement = false,
 ): {
   page: HTMLElement;
   calendar: HTMLElement | null;
-  selectCalendar(show: boolean): void;
+  management: HTMLElement | null;
+  select(tab: DocumentTab): void;
   free(): void;
 } {
   document.documentElement.classList.add('ion-ce');
@@ -56,12 +58,14 @@ export function mountDashboardHost(
   const outer = document.createElement('ion-app');
   document.querySelector('app-root')!.replaceChildren(outer);
   delete document.documentElement.dataset['theme'];
-  const frame = wasm.mountDashboardTabs(outer, go, includeCalendar);
+  const frame = wasm.mountDashboardTabs(outer, go, includeCalendar, includeManagement);
   const page = outer.querySelector<HTMLElement>('app-leptos-dashboard')!;
   return {
     page,
     calendar: outer.querySelector('app-leptos-calendar'),
-    selectCalendar: (show) => frame.selectCalendar?.(show),
+    management: outer.querySelector('[data-rust-startup=management]'),
+    select: (tab) =>
+      frame.selectTab ? frame.selectTab(tab) : frame.selectCalendar?.(tab === 'calendar'),
     free: () => frame.free(),
   };
 }
