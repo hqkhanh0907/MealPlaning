@@ -202,19 +202,22 @@
         };
       }
       if (p === 'MealPlanProfile') return m === 'binding' ? actor : { ...actor, value: profile };
-      if (p === 'MealPlanMeals')
-        return m === 'binding'
-          ? actor
-          : {
-              ...actor,
-              value: {
-                id: 'fixture-day',
-                date: o.command?.date,
-                target_calories: 1800,
-                target_protein: 100,
-                created_at: '2026-11-28T00:00:00Z',
-              },
-            };
+      if (p === 'MealPlanMeals') {
+        if (m === 'binding') return actor;
+        if (m === 'apply' && o.command?.op === 'listRecentLogged') return { ...actor, value: [] };
+        if (m === 'apply' && o.command?.op === 'getOrCreateDay')
+          return {
+            ...actor,
+            value: {
+              id: 'fixture-day',
+              date: o.command.date,
+              target_calories: 1800,
+              target_protein: 100,
+              created_at: '2026-11-28T00:00:00Z',
+            },
+          };
+        throw Error('Unknown meal fixture operation: ' + (o.command?.op ?? m));
+      }
       if (p === 'MealPlanSeed')
         return m === 'binding' ? actor : { ...actor, value: { ingredients: 0, dishes: 0 } };
       if (p === 'MealPlanGroq') {
