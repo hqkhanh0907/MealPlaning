@@ -1,3 +1,4 @@
+pub mod daily_insight;
 pub mod dashboard_presentation;
 pub mod dates;
 pub mod fitness;
