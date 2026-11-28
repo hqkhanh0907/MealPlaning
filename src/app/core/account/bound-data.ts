@@ -1,4 +1,5 @@
-import type { AccountIdentity } from './account-session';
+import type { AccountIdentity, AccountSession } from './account-session';
+import type { Database } from '../services/database/database';
 
 interface Binding {
   ownerId: string;
@@ -18,8 +19,9 @@ export async function accountData<T, C>(
   current: () => AccountIdentity | null,
   command: C,
   port: DataPort<C>,
-  scope: 'profile' | 'workout' | 'seed' | 'catalog',
+  scope: 'profile' | 'workout' | 'seed' | 'catalog' | 'meals',
   expectedGeneration?: string,
+  confirmation: 'binding' | 'empty-receipt' = 'binding',
 ): Promise<DataResult<T>> {
   const label = scope.charAt(0).toUpperCase() + scope.slice(1);
   const owner = current();
@@ -59,6 +61,10 @@ export async function accountData<T, C>(
   }
   assertCurrent();
   if (!same(reply) || !Object.hasOwn(reply, 'value')) throw Error(label + ' account changed.');
+  if (confirmation === 'empty-receipt') {
+    if (reply.value !== null) throw Error(label + ' returned an invalid write receipt.');
+    return { native: true, value: reply.value as T };
+  }
   const confirmed = await port.binding(request);
   if (
     confirmed.ownerId !== bound.ownerId ||
@@ -69,4 +75,35 @@ export async function accountData<T, C>(
     throw Error(label + ' account changed.');
   assertCurrent();
   return { native: true, value: reply.value as T };
+}
+
+export async function writeAccountData<T, C>(
+  account: AccountSession,
+  db: Database,
+  port: DataPort<C>,
+  scope: 'catalog' | 'meals',
+  command: C,
+  local: () => Promise<T>,
+  confirmation: 'binding' | 'empty-receipt' = 'binding',
+): Promise<T> {
+  const expected = account.dataBinding();
+  const owner = account.current();
+  const label = scope === 'meals' ? 'Meals' : 'Catalog';
+  if (!expected || !owner) throw Error(label + ' account required.');
+  const current = () => (account.dataBinding() === expected ? owner : null);
+  if (!db.hasActiveTransaction) {
+    const result = await accountData<T, C>(
+      current,
+      command,
+      port,
+      scope,
+      account.nativeGeneration(),
+      confirmation,
+    );
+    if (!current()) throw Error(label + ' account changed.');
+    if (result.native) return result.value;
+  }
+  const value = await local();
+  if (!current()) throw Error(label + ' account changed.');
+  return value;
 }

@@ -125,3 +125,8 @@ account_database_entry!(
     "catalog",
     catalog_write
 );
+account_database_entry!(
+    Java_com_healthmate_ai_sync_MealPlanMealsPlugin_mealsNative,
+    "meals",
+    meal_log
+);

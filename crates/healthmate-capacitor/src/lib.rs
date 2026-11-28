@@ -15,6 +15,7 @@ pub mod catalog_write;
 mod database_jni;
 #[cfg(target_os = "android")]
 mod groq;
+pub mod meal_log;
 pub mod photo_capture;
 pub mod profile_data;
 pub mod seed_data;
@@ -113,4 +114,29 @@ fn account_flavor(owner: &str, database: &str) -> Result<DatabaseFlavor, ReadErr
     } else {
         Err(ReadError::InvalidSession)
     }
+}
+
+pub(crate) fn write_account<T>(
+    directory: &Path,
+    owner: &str,
+    database: &str,
+    work: impl FnOnce(&rusqlite::Transaction<'_>) -> healthmate_store::Result<T>,
+) -> healthmate_store::Result<T> {
+    use healthmate_store::Error;
+    let file = account_database_path(directory, owner, database)
+        .map_err(|error| Error::InvalidInput(error.to_string()))?;
+    let mut db = Connection::open_with_flags(
+        file,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    db.busy_timeout(Duration::from_secs(5))?;
+    db.pragma_update(None, "foreign_keys", true)?;
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let version = tx.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?;
+    if version != SCHEMA_VERSION {
+        return Err(Error::UnsupportedSchema(version));
+    }
+    let value = work(&tx)?;
+    tx.commit()?;
+    Ok(value)
 }

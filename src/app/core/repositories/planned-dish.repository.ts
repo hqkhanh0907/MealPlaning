@@ -1,5 +1,7 @@
 import { weekDates } from '../utils/local-date';
 import { inject, Injectable } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
+import { MealLogData, type MealLogCommand } from '../account/meal-log-data';
 import { v4 as uuidv4 } from 'uuid';
 import { scaleNutrition, type NutritionTotals } from '../models/nutrition';
 import type { DishListItem } from './dish.repository';
@@ -26,6 +28,11 @@ export interface DateMealPlanItem {
 export class PlannedDishRepository {
   private readonly db = inject(Database);
   private readonly dayPlanRepository = inject(DayPlanRepository);
+  private readonly mealLog = Capacitor.getPlatform() === 'android' ? inject(MealLogData) : null;
+
+  private writeLog(command: MealLogCommand, local: () => Promise<void>): Promise<void> {
+    return this.mealLog ? this.mealLog.run(this.db, command, local) : local();
+  }
 
   addToSlot(slotId: string, dishId: string, servings: number): Promise<PlannedDish> {
     return this.insertAtEndOfSlot({
@@ -119,6 +126,12 @@ export class PlannedDishRepository {
    * Hybrid bidirectional CHECK and throw.
    */
   async markCompleted(plannedDishId: string): Promise<void> {
+    return this.writeLog({ op: 'markCompleted', id: plannedDishId }, () =>
+      this.markLocal(plannedDishId),
+    );
+  }
+
+  private async markLocal(plannedDishId: string): Promise<void> {
     await this.db.withTransaction(async () => {
       const planned = await this.db.getOne<PlannedDish>('SELECT * FROM planned_dish WHERE id = ?', [
         plannedDishId,
@@ -155,6 +168,12 @@ export class PlannedDishRepository {
    * (SNAP-05). Single transaction — partial update violates CHECK.
    */
   async unmarkCompleted(plannedDishId: string): Promise<void> {
+    return this.writeLog({ op: 'unmarkCompleted', id: plannedDishId }, () =>
+      this.unmarkLocal(plannedDishId),
+    );
+  }
+
+  private async unmarkLocal(plannedDishId: string): Promise<void> {
     await this.db.withTransaction(async () => {
       await this.db.execute(
         `UPDATE planned_dish
@@ -179,6 +198,12 @@ export class PlannedDishRepository {
    *     (the recipe may have changed since logging — Disaster B).
    */
   async editServings(plannedDishId: string, newServings: number): Promise<void> {
+    return this.writeLog({ op: 'editServings', id: plannedDishId, servings: newServings }, () =>
+      this.editLocalServings(plannedDishId, newServings),
+    );
+  }
+
+  private async editLocalServings(plannedDishId: string, newServings: number): Promise<void> {
     await this.db.withTransaction(async () => {
       const planned = await this.db.getOne<PlannedDish>('SELECT * FROM planned_dish WHERE id = ?', [
         plannedDishId,

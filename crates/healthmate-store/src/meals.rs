@@ -1,5 +1,5 @@
 use crate::{Error, Result, query::rows};
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -130,6 +130,95 @@ pub(crate) fn snapshot(db: &Connection, id: &str, servings: f64) -> Result<()> {
     Ok(())
 }
 
+fn clear_completion(db: &Connection, id: &str) -> Result<()> {
+    db.execute(
+        "UPDATE planned_dish SET is_completed=0,completed_at=NULL,
+         calories=NULL,protein=NULL,carbs=NULL,fat=NULL,fiber=NULL WHERE id=?1",
+        [id],
+    )?;
+    Ok(())
+}
+
+pub enum MealLogAction {
+    MarkCompleted,
+    UnmarkCompleted,
+    EditServings(f64),
+}
+
+fn planned_meal(db: &Connection, id: &str) -> Result<(String, f64, bool)> {
+    db.query_row(
+        "SELECT dish_id,servings,is_completed FROM planned_dish WHERE id=?1",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )
+    .optional()?
+    .ok_or_else(|| Error::InvalidInput(format!("planned_dish '{id}' not found")))
+}
+
+fn recipe_nutrition(db: &Connection, dish_id: &str, servings: f64) -> Result<[f64; 5]> {
+    let sql = format!(
+        "SELECT total_calories,total_protein,total_carbs,total_fat,total_fiber
+         FROM ({PER_SERVING}) WHERE id=?1"
+    );
+    db.query_row(&sql, [dish_id], |row| {
+        let mut nutrients = [0.; 5];
+        for (i, amount) in nutrients.iter_mut().enumerate() {
+            *amount = row.get::<_, Option<f64>>(i)?.unwrap_or(0.) * servings;
+        }
+        Ok(nutrients)
+    })
+    .optional()?
+    .ok_or_else(|| {
+        Error::InvalidInput(format!("dish_with_totals row missing for dish '{dish_id}'"))
+    })
+}
+
+pub fn log_in(
+    tx: &Transaction<'_>,
+    id: &str,
+    action: MealLogAction,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<bool> {
+    match action {
+        MealLogAction::MarkCompleted => {
+            let (dish, servings, completed) = planned_meal(tx, id)?;
+            if completed {
+                return Ok(false);
+            }
+            let [calories, protein, carbs, fat, fiber] = recipe_nutrition(tx, &dish, servings)?;
+            before_write()?;
+            tx.execute(
+                "UPDATE planned_dish SET is_completed=1,completed_at=datetime('now'),
+                 calories=?1,protein=?2,carbs=?3,fat=?4,fiber=?5 WHERE id=?6 AND is_completed=0",
+                params![calories, protein, carbs, fat, fiber, id],
+            )?;
+        }
+        MealLogAction::UnmarkCompleted => {
+            before_write()?;
+            clear_completion(tx, id)?;
+        }
+        MealLogAction::EditServings(servings) => {
+            let (dish, _, completed) = planned_meal(tx, id)?;
+            if completed {
+                let [calories, protein, carbs, fat, fiber] = recipe_nutrition(tx, &dish, servings)?;
+                before_write()?;
+                tx.execute(
+                    "UPDATE planned_dish SET servings=?1,calories=?2,protein=?3,carbs=?4,
+                     fat=?5,fiber=?6 WHERE id=?7",
+                    params![servings, calories, protein, carbs, fat, fiber, id],
+                )?;
+            } else {
+                before_write()?;
+                tx.execute(
+                    "UPDATE planned_dish SET servings=?1 WHERE id=?2",
+                    params![servings, id],
+                )?;
+            }
+        }
+    }
+    Ok(true)
+}
+
 pub fn set_completed(db: &mut Connection, id: &str, done: bool) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let (already, servings): (bool, f64) = tx.query_row(
@@ -141,11 +230,7 @@ pub fn set_completed(db: &mut Connection, id: &str, done: bool) -> Result<()> {
         if done {
             snapshot(&tx, id, servings)?;
         } else {
-            tx.execute(
-                "UPDATE planned_dish SET is_completed=0,completed_at=NULL,
-                calories=NULL,protein=NULL,carbs=NULL,fat=NULL,fiber=NULL WHERE id=?1",
-                [id],
-            )?;
+            clear_completion(&tx, id)?;
         }
     }
     tx.commit()?;

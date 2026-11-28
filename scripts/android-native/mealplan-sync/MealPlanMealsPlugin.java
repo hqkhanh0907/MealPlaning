@@ -1,0 +1,19 @@
+package com.healthmate.ai.sync;
+
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.IOException;
+
+@CapacitorPlugin(name = "MealPlanMeals")
+public final class MealPlanMealsPlugin extends AccountDatabaseBridge {
+    private static native String mealsNative(String directory, String owner, String database, String command, Runnable beforeWrite) throws IOException;
+
+    @Override protected String scope() { return "meals"; }
+
+    @Override protected boolean accepts(String op) {
+        return "markCompleted".equals(op) || "unmarkCompleted".equals(op) || "editServings".equals(op);
+    }
+
+    @Override protected String execute(String directory, String owner, String database, String command, Runnable beforeWrite) throws IOException {
+        return mealsNative(directory, owner, database, command, beforeWrite);
+    }
+}

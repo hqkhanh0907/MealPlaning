@@ -1,8 +1,7 @@
-use crate::account_database_path;
-use healthmate_store::{Error, Result, SCHEMA_VERSION, management};
-use rusqlite::{Connection, OpenFlags, TransactionBehavior};
+use crate::write_account;
+use healthmate_store::{Error, Result, management};
 use serde_json::{Value, json};
-use std::{path::Path, time::Duration};
+use std::path::Path;
 
 pub fn execute(
     directory: &Path,
@@ -23,33 +22,19 @@ pub fn execute(
     let id = command["id"]
         .as_str()
         .ok_or_else(|| Error::InvalidInput("Expected ingredient id".into()))?;
-    let path = account_database_path(directory, owner, database)
-        .map_err(|e| Error::InvalidInput(e.to_string()))?;
-    let mut db = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
-    db.busy_timeout(Duration::from_secs(5))?;
-    db.pragma_update(None, "foreign_keys", true)?;
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    if version != SCHEMA_VERSION {
-        return Err(Error::UnsupportedSchema(version));
-    }
-    let value = match op {
+    let value = write_account(directory, owner, database, |tx| match op {
         "insertIngredient" => {
-            management::insert_repository_ingredient(&tx, id, &command["data"], before_write)?
+            management::insert_repository_ingredient(tx, id, &command["data"], before_write)
         }
         "updateIngredient" => {
-            management::update_repository_ingredient(&tx, id, &command["data"], before_write)?;
-            Value::Null
+            management::update_repository_ingredient(tx, id, &command["data"], before_write)?;
+            Ok(Value::Null)
         }
         _ => {
             before_write()?;
-            management::delete_ingredient(&tx, id)?;
-            Value::Null
+            management::delete_ingredient(tx, id)?;
+            Ok(Value::Null)
         }
-    };
-    tx.commit()?;
+    })?;
     Ok(json!({"value":value,"changed":true}))
 }
