@@ -195,10 +195,11 @@ export const nativeSignedInPlatform: NativeSignedInPlatform = {
     )
       throw Error('Signed-in account changed.');
     await seedOnDevice(who.identity, who.generation, seeds, check, async () => {
-      const { NativeDatabase } = await import('../services/database/native-database');
+      const { documentAccountDatabase } =
+        await import('../services/database/document-account-database');
       await check();
       const name = environment.dbName.replace(/\.db$/, '') + '_' + actor.ownerId;
-      const db = new NativeDatabase(name, actor.ownerId, actor.generation);
+      const db = documentAccountDatabase(name, actor.ownerId, actor.generation);
       await db.initialize();
       await seedFromLocalAssets(db, check);
     });

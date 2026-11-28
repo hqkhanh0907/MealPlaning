@@ -8,7 +8,7 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { Database } from './database';
 import { WebDatabase } from './web-database';
-import { NativeDatabase } from './native-database';
+import { documentAccountDatabase } from './document-account-database';
 import { ProfileStore } from '../../stores/profile.store';
 import { SeedLoader } from '../seed/seed-loader';
 import { AccountSession, accountDatabaseName } from '../../account/account-session';
@@ -43,7 +43,7 @@ export function provideDatabaseService(): EnvironmentProviders {
         const account = session.current();
         const name = environment.dbName.replace(/\.db$/, '');
         return Capacitor.isNativePlatform()
-          ? new NativeDatabase(
+          ? documentAccountDatabase(
               account ? accountDatabaseName(account.id) : name,
               account?.id,
               account ? session.nativeGeneration() : undefined,

@@ -12,6 +12,18 @@ pub fn execute(
     command: &Value,
     before_write: impl FnOnce() -> Result<()>,
 ) -> Result<Value> {
+    if command["op"] == "listRecentLogged" {
+        let limit = command
+            .get("limit")
+            .map_or(Some(30), Value::as_i64)
+            .ok_or_else(|| Error::InvalidInput("datatype mismatch".into()))?;
+        let value = crate::read_account(directory, owner, database, |db| {
+            healthmate_store::calendar::recently_logged_dishes(db, limit)
+                .map_err(|_| crate::ReadError::Query)
+        })
+        .map_err(|error| Error::InvalidInput(error.to_string()))?;
+        return Ok(json!({"value":value,"changed":false}));
+    }
     if matches!(
         command["op"].as_str(),
         Some("getCopySource" | "replaceDatePlan" | "copyDayIntoEmpty" | "copyPreviousWeek")

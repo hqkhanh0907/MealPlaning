@@ -1,5 +1,5 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
-import { registerPlugin } from '@capacitor/core';
+import { nativeCatalogPort as plugin, type CatalogDataCommand } from './native-catalog-port';
 import type {
   CreateIngredientInput,
   UpdateIngredientInput,
@@ -7,22 +7,22 @@ import type {
 import type { Database } from '../services/database/database';
 import { AccountSession } from './account-session';
 import { writeAccountData, type DataPort } from './bound-data';
-import type { RecipeMutation, RecipeQuery } from './recipe-data';
 
 export type CatalogMutation =
   | { op: 'insertIngredient'; id: string; data: CreateIngredientInput }
   | { op: 'updateIngredient'; id: string; data: UpdateIngredientInput }
   | { op: 'deleteIngredient'; id: string };
 
-type CatalogCommand = CatalogMutation | RecipeMutation | RecipeQuery;
-const plugin = registerPlugin<DataPort<CatalogCommand>>('MealPlanCatalog');
-export const CATALOG_WRITE_PORT = new InjectionToken<DataPort<CatalogCommand>>('MealPlanCatalog', {
-  providedIn: 'root',
-  factory: () => ({
-    binding: (request) => plugin.binding(request),
-    apply: (request) => plugin.apply(request),
-  }),
-});
+export const CATALOG_WRITE_PORT = new InjectionToken<DataPort<CatalogDataCommand>>(
+  'MealPlanCatalog',
+  {
+    providedIn: 'root',
+    factory: () => ({
+      binding: (request) => plugin.binding(request),
+      apply: (request) => plugin.apply(request),
+    }),
+  },
+);
 
 @Injectable({ providedIn: 'root' })
 export class CatalogWrite {

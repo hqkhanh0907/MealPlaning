@@ -192,3 +192,17 @@ pub fn recent_dishes(db: &Connection, limit: u32) -> Result<Vec<Value>> {
         [limit],
     )
 }
+
+pub fn recently_logged_dishes(db: &Connection, limit: i64) -> Result<Vec<Value>> {
+    rows(
+        db,
+        &format!(
+            "SELECT dwt.* FROM ({}) dwt INNER JOIN (
+               SELECT dish_id, MAX(completed_at) AS last_completed FROM planned_dish
+               WHERE is_completed = 1 GROUP BY dish_id
+             ) recent ON recent.dish_id = dwt.id ORDER BY recent.last_completed DESC LIMIT ?1",
+            meals::PER_SERVING
+        ),
+        [limit],
+    )
+}

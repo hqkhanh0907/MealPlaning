@@ -1,5 +1,11 @@
-import type { AccountIdentity, AccountSession } from './account-session';
+import type { AccountIdentity } from './account-session';
 import type { Database } from '../services/database/database';
+
+export interface DataAccount {
+  current(): Pick<AccountIdentity, 'id'> | null;
+  dataBinding(): string | null;
+  nativeGeneration(): string | undefined;
+}
 
 interface Binding {
   ownerId: string;
@@ -27,7 +33,7 @@ function lostUndoBinding(error: unknown, scope: string): boolean {
   );
 }
 export async function accountData<T, C>(
-  current: () => AccountIdentity | null,
+  current: () => Pick<AccountIdentity, 'id'> | null,
   command: C,
   port: DataPort<C>,
   scope: 'profile' | 'workout' | 'seed' | 'catalog' | 'meals',
@@ -37,7 +43,7 @@ export async function accountData<T, C>(
   const label = scope.charAt(0).toUpperCase() + scope.slice(1);
   const owner = current();
   if (!owner) throw Error(label + ' account required.');
-  const assertCurrent = () => {
+  const assertCurrent = (): void => {
     if (current() !== owner) throw Error(label + ' account changed.');
   };
   const request = { ownerId: owner.id };
@@ -63,7 +69,7 @@ export async function accountData<T, C>(
     bound.reason === 'session_revoked'
   )
     throw Error(label + ' account changed.');
-  const same = (v: Binding) =>
+  const same = (v: Binding): boolean =>
     v.ownerId === bound.ownerId && v.generation === bound.generation && v.reason === bound.reason;
   let reply: Binding & { value: unknown };
   try {
@@ -104,7 +110,7 @@ export async function accountData<T, C>(
 }
 
 export async function writeAccountData<T, C>(
-  account: AccountSession,
+  account: DataAccount,
   db: Database,
   port: DataPort<C>,
   scope: 'catalog' | 'meals',
@@ -116,7 +122,8 @@ export async function writeAccountData<T, C>(
   const owner = account.current();
   const label = scope === 'meals' ? 'Meals' : 'Catalog';
   if (!expected || !owner) throw Error(label + ' account required.');
-  const current = () => (account.dataBinding() === expected ? owner : null);
+  const current = (): Pick<AccountIdentity, 'id'> | null =>
+    account.dataBinding() === expected ? owner : null;
   if (!db.hasActiveTransaction) {
     const result = await accountData<T, C>(
       current,

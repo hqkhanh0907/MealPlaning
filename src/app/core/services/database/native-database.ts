@@ -10,6 +10,7 @@
  */
 import { CapacitorSQLite, SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
 import { Database, type DatabaseStatement } from './database';
+import { BorrowedWriter } from './borrowed-writer';
 import { adoptAccountDatabase } from './adopt-document-connection';
 import { databaseAuthority } from '../../account/native-profile';
 import { SCHEMA_DDL, SCHEMA_VERSION } from './schema';
@@ -45,13 +46,53 @@ export class NativeDatabase extends Database {
     private readonly name = DB_NAME,
     private readonly ownerId?: string,
     private readonly generation?: string,
+    private readonly sharedInDocument = false,
   ) {
     super();
   }
 
   override initialize(): Promise<void> {
-    this.initPromise ??= this.doInitialize();
-    return this.initPromise;
+    if (!this.initPromise) return this.beginInitialization();
+    return this.sharedInDocument ? this.checkOpen(this.initPromise) : this.initPromise;
+  }
+
+  private beginInitialization(): Promise<void> {
+    const pending = this.doInitialize().catch((error: unknown) => {
+      if (this.initPromise === pending) {
+        this.db = null;
+        this.initPromise = null;
+      }
+      throw error;
+    });
+    this.initPromise = pending;
+    return pending;
+  }
+
+  private async checkOpen(pending: Promise<void>): Promise<void> {
+    await pending;
+    if (this.initPromise !== pending) return this.initialize();
+    const existing = this.db!;
+    const state = await existing.isDBOpen().catch((error: unknown) => {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'UNIMPLEMENTED')
+        return null;
+      throw error;
+    });
+    if (state && !state.result && this.initPromise === pending) {
+      if (this.hasActiveTransaction) throw Error('Database closed during the active transaction.');
+      this.db = null;
+      return this.beginInitialization();
+    }
+    await (this.initPromise ?? this.beginInitialization());
+  }
+
+  override async accountWriter(): Promise<Database> {
+    await this.initialize();
+    if (this.hasActiveTransaction) return this;
+    const connection = this.db!;
+    if (!this.hasActiveTransaction && (await connection.isTransactionActive()).result) {
+      return new BorrowedWriter(connection, () => this.scheduleWorkspace(true));
+    }
+    return this;
   }
 
   private async doInitialize(): Promise<void> {
@@ -113,7 +154,6 @@ export class NativeDatabase extends Database {
       await this.resetLegacyManagementSchemaIfNeeded(await this.readUserVersion());
       await new MigrationRunner(this, MIGRATION_REGISTRY).run();
     } catch (err) {
-      this.initPromise = null;
       console.error('[NativeDatabaseService] initialize failed', err);
       throw new Error(
         `Native database initialization failed: ${err instanceof Error ? err.message : String(err)}`,

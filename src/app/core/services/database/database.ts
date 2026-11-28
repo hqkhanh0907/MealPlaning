@@ -13,6 +13,9 @@ export interface DatabaseStatement {
 
 export abstract class Database {
   abstract readonly hasActiveTransaction: boolean;
+  accountWriter(): Promise<Database> {
+    return Promise.resolve(this);
+  }
   protected workspacePrepared = false;
   get workspaceSchemaReady(): boolean {
     return this.workspacePrepared;

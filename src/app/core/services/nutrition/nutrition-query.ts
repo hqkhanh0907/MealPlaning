@@ -1,18 +1,12 @@
 import { inject, Injectable } from '@angular/core';
 import { Database } from '../database/database';
-import { NUTRIENTS, ZERO_TOTALS, type NutritionTotals } from '../../models/nutrition';
-import {
-  DISH_PER_SERVING,
-  effectivePlannedNutrient,
-} from '../../repositories/dish-per-serving.sql';
+import type { NutritionTotals } from '../../models/nutrition';
 import type { KeyMetric } from '../../utils/key-metric-router';
 import { addCalendarDays, localIsoDate, parseLocalDate, weekDates } from '../../utils/local-date';
 
 export type { NutritionTotals } from '../../models/nutrition';
 
-const DAILY_NUTRITION_SUM = NUTRIENTS.map(
-  (nutrient) => `COALESCE(SUM(${effectivePlannedNutrient(nutrient)}), 0) AS ${nutrient}`,
-).join(', ');
+import { readDailyNutritionTotals } from './daily-totals';
 
 /** One row of `weekTotals` — Mon..Sun, logged-only. */
 export interface DayTotals extends NutritionTotals {
@@ -49,16 +43,7 @@ export class NutritionQuery {
    * Index usage (DEC-06): `idx_day_plan_date` for the WHERE day_plan.date.
    */
   async dailyTotals(date: string): Promise<NutritionTotals> {
-    const row = await this.db.getOne<NutritionTotals>(
-      `SELECT ${DAILY_NUTRITION_SUM}
-       FROM day_plan dp
-       INNER JOIN meal_slot ms       ON ms.day_plan_id = dp.id
-       INNER JOIN planned_dish pd    ON pd.meal_slot_id = ms.id
-       INNER JOIN ${DISH_PER_SERVING} dwt ON dwt.id = pd.dish_id
-       WHERE dp.date = ?`,
-      [date],
-    );
-    return row ?? { ...ZERO_TOTALS };
+    return readDailyNutritionTotals(this.db, date);
   }
 
   /**
