@@ -2,6 +2,7 @@ import { percentOfNutritionTarget, ZERO_TOTALS, type NutritionTotals } from '../
 import { addCalendarDays, localIsoDate, parseLocalDate } from '../utils/local-date';
 import {
   computed,
+  DestroyRef,
   effect,
   inject,
   Injectable,
@@ -14,6 +15,12 @@ import { Capacitor } from '@capacitor/core';
 import { AccountSession } from '../account/account-session';
 import { readAccountDashboard, type NativeDashboardSummary } from '../account/dashboard-read';
 import { dashboardTransport, type RefreshTicket } from '../account/dashboard-refresh';
+import {
+  openDashboardPhotoDraft,
+  type PhotoDraftEditor,
+  type PhotoDraftView,
+  type PhotoEditField,
+} from '../account/dashboard-photo-draft';
 import { v4 as uuid } from 'uuid';
 import { MEAL_LABELS, type MealType } from '../models/meal-plan.types';
 import { validPhotoGrams, validPhotoName, type PhotoMealReviewPortion } from '../models/photo-meal';
@@ -162,7 +169,9 @@ export class DashboardStore {
     },
     { equal: (old, next) => old?.id === next?.id && old?.binding === next?.binding },
   );
-  private photoOwned<T>(initial: T) {
+  private photoEditor: { binding: string; editor: PhotoDraftEditor } | null = null;
+  private readonly photoLifetime = inject(DestroyRef);
+  private photoOwned<T>(initial: T): WritableSignal<T> {
     return linkedSignal({ source: this.photoOwner, computation: () => initial });
   }
   readonly photoDraft = this.photoOwned<MealPhotoDraft | null>(null);
@@ -177,9 +186,11 @@ export class DashboardStore {
     () => this.photoDraft()?.portions.filter(({ included }) => included) ?? [],
   );
   readonly canSavePhoto = computed(() => {
+    const draft = this.photoDraft();
+    if (!draft || this.photoSaving()) return false;
+    if (this.photoEditor) return this.photoEditor.editor.canSave(this.photoOwner()?.binding ?? '');
     const portions = this.includedPhotoPortions();
     return (
-      !this.photoSaving() &&
       portions.length > 0 &&
       portions.every(({ item, grams }) => validPhotoGrams(grams) && validPhotoName(item.name))
     );
@@ -329,6 +340,13 @@ export class DashboardStore {
   });
 
   constructor() {
+    if (this.nativeSession) {
+      this.photoLifetime.onDestroy(() => this.releasePhotoEditor());
+      effect(() => {
+        const binding = this.photoOwner()?.binding;
+        if (this.photoEditor && this.photoEditor.binding !== binding) this.releasePhotoEditor();
+      });
+    }
     if (this.nativeSession && this.cameraCapture.nativeRecovery)
       effect(() => {
         this.photoOwner();
@@ -499,7 +517,8 @@ export class DashboardStore {
   }
 
   private assertPhotoOwner(owner: { id: string; binding: string } | null): void {
-    if (owner !== this.photoOwner()) throw Error('Tài khoản ảnh đã thay đổi.');
+    if (this.photoLifetime.destroyed || owner !== this.photoOwner())
+      throw Error('Tài khoản ảnh đã thay đổi.');
   }
 
   private startPhotoAnalysis(): void {
@@ -523,17 +542,33 @@ export class DashboardStore {
     this.assertPhotoOwner(owner);
     const analysis = await this.foodImageAi.analyzeMealPhoto(image, context);
     this.assertPhotoOwner(owner);
+    const editor = owner
+      ? await openDashboardPhotoDraft(owner.binding, mealType, analysis.items)
+      : null;
+    let view: PhotoDraftView | undefined;
+    try {
+      this.assertPhotoOwner(owner);
+      view = editor?.view(owner?.binding ?? '');
+      if (editor && !view) throw Error('Tài khoản ảnh đã thay đổi.');
+    } catch (error) {
+      editor?.free();
+      throw error;
+    }
+    this.releasePhotoEditor();
+    if (editor && owner) this.photoEditor = { binding: owner.binding, editor };
     this.photoDraft.set({
       captureId,
       date,
       mealType,
       analysis,
       ...(owner && this.cameraCapture.nativeRecovery ? { nativeOwnerId: owner.id } : {}),
-      portions: analysis.items.map((item) => ({
-        item,
-        grams: item.estimatedGrams,
-        included: true,
-      })),
+      portions:
+        view?.portions ??
+        analysis.items.map((item) => ({
+          item,
+          grams: item.estimatedGrams,
+          included: true,
+        })),
     });
     return analysis;
   }
@@ -636,15 +671,43 @@ export class DashboardStore {
   }
 
   setPhotoGrams(index: number, grams: number): void {
+    if (this.editRustPhoto('grams', index, grams)) return;
     this.editPhotoPortion(index, (portion) => ({ ...portion, grams }));
   }
 
   setPhotoName(index: number, name: string): void {
+    if (this.editRustPhoto('name', index, name)) return;
     this.editPhotoPortion(index, (portion) => ({ ...portion, item: { ...portion.item, name } }));
   }
 
   setPhotoIncluded(index: number, included: boolean): void {
+    if (this.editRustPhoto('included', index, included)) return;
     this.editPhotoPortion(index, (portion) => ({ ...portion, included }));
+  }
+
+  private editRustPhoto(
+    field: PhotoEditField,
+    index: number,
+    value: string | number | boolean,
+  ): boolean {
+    if (!this.photoEditor) return false;
+    const draft = this.photoDraft();
+    if (draft) {
+      const next = this.photoEditor.editor.edit(
+        this.photoOwner()?.binding ?? '',
+        field,
+        index,
+        value,
+      );
+      if (next) this.photoDraft.set({ ...draft, ...next });
+    }
+    return true;
+  }
+
+  private releasePhotoEditor(): void {
+    const active = this.photoEditor;
+    this.photoEditor = null;
+    active?.editor.free();
   }
 
   private editPhotoPortion(
@@ -663,12 +726,14 @@ export class DashboardStore {
   }
 
   setPhotoMealType(mealType: MealType): void {
+    if (this.editRustPhoto('meal', 0, mealType)) return;
     if (!this.photoSaving()) this.photoDraft.update((draft) => draft && { ...draft, mealType });
   }
 
   discardPhoto(): void {
     if (this.photoSaving()) return;
     const draft = this.photoDraft();
+    this.releasePhotoEditor();
     this.photoDraft.set(null);
     if (draft?.nativeOwnerId) void this.refreshPendingPhotos();
   }
@@ -678,33 +743,45 @@ export class DashboardStore {
     const owner = this.photoOwner();
     if (!draft || !this.canSavePhoto()) return false;
     if (draft.nativeOwnerId && owner?.id !== draft.nativeOwnerId) return false;
+    const active = this.photoEditor;
+    const submission = active
+      ? active.editor.beginSave(owner?.binding ?? '')
+      : {
+          mealType: draft.mealType,
+          portions: this.includedPhotoPortions().map(({ item, grams }) => ({
+            item: { ...item, name: item.name.trim() },
+            grams,
+          })),
+        };
+    if (!submission) return false;
+    const { mealType, portions } = submission;
     this.photoSaving.set(true);
     try {
-      const portions = this.includedPhotoPortions().map(({ item, grams }) => ({
-        item: { ...item, name: item.name.trim() },
-        grams,
-      }));
       if (draft.nativeOwnerId) {
         await this.cameraCapture.save(
           draft.nativeOwnerId,
           draft.captureId,
-          draft.mealType,
+          mealType,
           portions,
           false,
         );
       } else {
-        await this.photoMeals.save(draft.date, draft.mealType, portions, draft.captureId);
+        await this.photoMeals.save(draft.date, mealType, portions, draft.captureId);
       }
       if (owner !== this.photoOwner()) return false;
       this.pendingPhotos.update((items) =>
         items.filter((item) => item.captureId !== draft.captureId),
       );
+      this.releasePhotoEditor();
       this.photoDraft.set(null);
       this.calendarStore.invalidationTick.update((n) => n + 1);
       if (draft.nativeOwnerId) void this.refreshPendingPhotos();
       return true;
     } finally {
-      if (owner === this.photoOwner()) this.photoSaving.set(false);
+      if (owner === this.photoOwner()) {
+        if (active && this.photoEditor === active) active.editor.retry(owner?.binding ?? '');
+        this.photoSaving.set(false);
+      }
     }
   }
 

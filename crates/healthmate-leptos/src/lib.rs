@@ -6,6 +6,8 @@ mod browser;
 mod calendar;
 pub mod calendar_navigation;
 #[cfg(target_arch = "wasm32")]
+mod dashboard_photo_draft;
+#[cfg(target_arch = "wasm32")]
 mod dashboard_refresh;
 mod fitness;
 mod management;
