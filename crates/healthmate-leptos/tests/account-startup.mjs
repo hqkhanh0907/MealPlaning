@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { testOnboardingStartup } from './onboarding-startup.mjs';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -289,6 +290,7 @@ try {
     'web keeps Angular startup',
   );
   assert.equal(await ev("!!document.querySelector('[data-rust-startup]')"), false);
+  await testOnboardingStartup({ ev, go, wait, send, angularChunks });
   console.log(
     JSON.stringify(
       {

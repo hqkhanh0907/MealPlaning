@@ -1,15 +1,17 @@
 @use 'sass:meta';
 
-@scope (app-leptos-onboarding) to (app-onboarding, app-body-fields) {
+$root: 'app-leptos-onboarding' !default;
+
+@scope (#{$root}) to (app-onboarding, app-body-fields) {
   @include meta.load-css('../onboarding.page');
 }
 
-app-leptos-onboarding > ion-content app-body-fields {
+#{$root} > ion-content app-body-fields {
   display: block;
   @include meta.load-css('../../../shared/forms/body-fields/body-fields');
 }
 
-app-leptos-onboarding > ion-content app-birth-date-field {
+#{$root} > ion-content app-birth-date-field {
   @include meta.load-css('../../../shared/forms/birth-date-field/birth-date-field');
 
   &.inline-age {

@@ -1,3 +1,4 @@
+mod onboarding;
 use super::{AccountHandle, mount_account};
 use healthmate_domain::reminders::{Input, plan};
 use js_sys::{Function, Object, Promise, Reflect};
@@ -150,9 +151,7 @@ impl Drop for AndroidAccountStartup {
 }
 
 #[wasm_bindgen(js_name=startAndroidAccount)]
-pub async fn start_android_account(
-    bridge: Function,
-) -> Result<Option<AndroidAccountStartup>, JsValue> {
+pub async fn start_android_account(bridge: Function) -> Result<JsValue, JsValue> {
     let none = &JsValue::NULL;
     let path = call(&bridge, "path", none)?.as_string().unwrap_or_default();
     let first = path.trim_start_matches('/').split('/').next().unwrap_or("");
@@ -160,21 +159,27 @@ pub async fn start_android_account(
         first,
         "" | "account" | "onboarding" | "settings" | "training" | "tabs"
     ) {
-        return Ok(None);
+        return Ok(JsValue::UNDEFINED);
     }
     let capability = request(&bridge, "capability", none).await?;
     if field(&capability, "supported").as_bool() != Some(true) {
-        return Ok(None);
+        return Ok(JsValue::UNDEFINED);
     }
     let reply = request(&bridge, "identity", none).await?;
-    if identity(&reply)?.is_some() || call(&bridge, "hasLegacy", none)?.as_bool() != Some(false) {
-        return Ok(None);
+    if let Some(owner) = identity(&reply)? {
+        if first == "account" {
+            return Ok(JsValue::UNDEFINED);
+        }
+        return onboarding::start(bridge, owner).await;
+    }
+    if call(&bridge, "hasLegacy", none)?.as_bool() != Some(false) {
+        return Ok(JsValue::UNDEFINED);
     }
     let host = request(&bridge, "host", none)
         .await?
         .dyn_into::<HtmlElement>()?;
     if identity(&request(&bridge, "identity", none).await?)?.is_some() {
-        return Ok(None);
+        return Ok(JsValue::UNDEFINED);
     }
     let state = Rc::new(Gate {
         bridge,
@@ -196,9 +201,10 @@ pub async fn start_android_account(
     });
     let form = mount_account(host, auth.as_ref().unchecked_ref::<Function>().clone());
     let _ = request(&state.bridge, "splash", none).await;
-    Ok(Some(AndroidAccountStartup {
+    Ok(AndroidAccountStartup {
         state,
         _form: form,
         _auth: auth,
-    }))
+    }
+    .into())
 }

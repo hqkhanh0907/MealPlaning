@@ -14,7 +14,7 @@ interface StartupModule extends LeptosModule {
   startAndroidAccount(bridge: Bridge): Promise<StartupHandle | undefined>;
 }
 
-async function mountHost(): Promise<HTMLElement> {
+async function mountHost(onboarding = false): Promise<HTMLElement> {
   const [{ initialize }, app, content] = await Promise.all([
     import('@ionic/core/components'),
     import('@ionic/core/components/ion-app.js'),
@@ -25,18 +25,18 @@ async function mountHost(): Promise<HTMLElement> {
   app.defineCustomElement();
   content.defineCustomElement();
   const shell = document.createElement('ion-app');
-  const page = document.createElement('app-leptos-account');
+  const page = document.createElement(onboarding ? 'app-leptos-onboarding' : 'app-leptos-account');
   page.className = 'ion-page';
-  page.dataset['rustStartup'] = 'account';
+  page.dataset['rustStartup'] = onboarding ? 'onboarding' : 'account';
   const scroll = document.createElement('ion-content');
   scroll.className = 'account-content';
   const host = document.createElement('div');
   scroll.append(host);
-  page.append(scroll);
+  if (!onboarding) page.append(scroll);
   shell.append(page);
   document.querySelector('app-root')!.replaceChildren(shell);
   delete document.documentElement.dataset['theme'];
-  return host;
+  return onboarding ? page : host;
 }
 
 async function launch(): Promise<void> {
@@ -47,6 +47,9 @@ async function launch(): Promise<void> {
         registerPlugin<Pick<AccountAuthPort, 'capability' | 'identity' | 'authenticate'>>(
           'MealPlanAccount',
         );
+      let onboarding:
+        | typeof import('./app/features/onboarding/leptos/startup-platform')
+        | undefined;
       const bridge: Bridge = (name, data) => {
         switch (name) {
           case 'capability':
@@ -79,12 +82,30 @@ async function launch(): Promise<void> {
           case 'home':
             location.replace('/');
             return;
-          default:
-            throw Error('Unknown startup operation.');
+          default: {
+            const invoke = (module: NonNullable<typeof onboarding>): unknown =>
+              module.onboardingOperation(
+                name,
+                data,
+                () => auth.identity(),
+                () => mountHost(true),
+              );
+            if (onboarding) return invoke(onboarding);
+            return import('./app/features/onboarding/leptos/startup-platform').then((module) => {
+              onboarding = module;
+              return invoke(module);
+            });
+          }
         }
       };
       const handle = await wasm.startAndroidAccount(bridge);
       if (handle) {
+        const stopWizard =
+          onboarding && 'back' in handle
+            ? onboarding.watchOnboarding(
+                handle as StartupHandle & Parameters<typeof onboarding.watchOnboarding>[0],
+              )
+            : undefined;
         const visible = (): void => {
           if (!document.hidden) handle.visible();
         };
@@ -97,6 +118,7 @@ async function launch(): Promise<void> {
           window.removeEventListener('pageshow', visible);
           window.removeEventListener('popstate', visible);
           window.removeEventListener('pagehide', hide);
+          stopWizard?.();
           handle.free();
         };
         window.addEventListener('pagehide', hide);

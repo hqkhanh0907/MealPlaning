@@ -11,26 +11,7 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { App as CapacitorApp } from '@capacitor/app';
-import { defineCustomElement as defineButton } from '@ionic/core/components/ion-button';
-import { defineCustomElement as defineButtons } from '@ionic/core/components/ion-buttons';
-import { defineCustomElement as defineContent } from '@ionic/core/components/ion-content';
-import { defineCustomElement as defineFooter } from '@ionic/core/components/ion-footer';
-import { defineCustomElement as defineHeader } from '@ionic/core/components/ion-header';
-import { defineCustomElement as defineProgress } from '@ionic/core/components/ion-progress-bar';
-import { defineCustomElement as defineText } from '@ionic/core/components/ion-text';
-import { defineCustomElement as defineTitle } from '@ionic/core/components/ion-title';
-import { defineCustomElement as defineToolbar } from '@ionic/core/components/ion-toolbar';
-import { addIcons } from 'ionicons';
-import { defineCustomElement as defineIcon } from 'ionicons/components/ion-icon';
-import {
-  arrowBackOutline,
-  barbellOutline,
-  bodyOutline,
-  checkmark,
-  chevronDownOutline,
-  scaleOutline,
-  trophyOutline,
-} from 'ionicons/icons';
+import { defineOnboardingElements } from './elements';
 import { AccountSession } from '../../../core/account/account-session';
 import { LocalDay } from '../../../core/stores/local-day';
 import { ProfileStore } from '../../../core/stores/profile.store';
@@ -67,27 +48,7 @@ export default class LeptosOnboardingPage {
       try {
         const module = await loadOnboardingRenderer();
         if (this.destroy.destroyed) return;
-        [
-          defineButton,
-          defineButtons,
-          defineContent,
-          defineFooter,
-          defineHeader,
-          defineProgress,
-          defineText,
-          defineTitle,
-          defineToolbar,
-          defineIcon,
-        ].forEach((register) => register());
-        addIcons({
-          arrowBackOutline,
-          barbellOutline,
-          bodyOutline,
-          checkmark,
-          chevronDownOutline,
-          scaleOutline,
-          trophyOutline,
-        });
+        defineOnboardingElements();
         this.wizard.set(
           module.mountOnboarding(this.host.nativeElement, this.day.iso(), (profile) =>
             this.save(profile),

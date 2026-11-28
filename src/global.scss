@@ -10,6 +10,9 @@
  */
 @use './theme/section' as *;
 @use './theme/account-startup';
+@use './app/features/onboarding/leptos/onboarding.page' with (
+  $root: 'app-leptos-onboarding[data-rust-startup=onboarding]'
+);
 @use './theme/typography';
 @use './theme/button';
 @use './theme/card';

@@ -9,9 +9,9 @@ Ngày 28/11/2026. Khanh đã chọn Capacitor + Leptos cho Android. Mốc Git l�
 | Phần | Bằng chứng trên main | Phạm vi còn lại |
 |---|---|---|
 | Máy chủ | API, phiên, trang quản trị và SQLite chạy trong `healthmate-server`. Hai bộ test kiểm tài khoản mới và đồng bộ hai máy. | Nghiệm thu dùng database mới. |
-| Đăng nhập và thiết lập | Rust điều phối đăng nhập, đăng ký và đổi tên. Android Keystore giữ thông tin phiên. Có năm ca trên Android 17. | Angular khởi động ứng dụng và công bố định danh cho các màn hình. |
-| Tổng quan và Lịch ăn | Rust đọc SQLite theo chủ tài khoản. Các ca mất mạng và giao dịch đang mở có kiểm riêng. | Lệnh sửa lịch còn dùng repository TypeScript. |
-| Quản lý | Rust đọc trực tiếp bảy loại truy vấn nguyên liệu. Các phép đối chiếu gồm tìm kiếm tiếng Việt và kết nối đang ghi. | Phần lưu món và nguyên liệu đang chuyển dần. |
+| Đăng nhập và thiết lập | Leptos mở màn Đăng nhập và trình tạo hồ sơ mới trên Android. Năm trạng thái của mỗi luồng đã đối chiếu trên thiết bị. | Angular chạy shell của các tài khoản đã có hồ sơ và các đường dự phòng. |
+| Tổng quan và Lịch ăn | Rust đọc dữ liệu theo tài khoản, tạo ngày, thêm món, đánh dấu đã ăn và sửa khẩu phần. Rust cũng xử lý gợi ý món cho bộ chọn. | Điều phối Tổng quan, thay kế hoạch cả ngày và sao chép lịch còn dùng TypeScript. |
+| Quản lý | Rust đọc, thêm, sửa và xóa nguyên liệu. Các ca nghiệm thu kiểm tìm kiếm tiếng Việt, UUID, tính theo 100 g và đổi phiên. | Phần chỉnh sửa công thức và một số hộp thoại còn dùng TypeScript. |
 | Tập luyện và Cài đặt | Rust đọc buổi, ghi hiệp, bỏ qua, hoàn tất và sửa số liệu lịch sử. APK đã kiểm sáu thao tác trên Android 17. | Tạo buổi, giáo án và một số hộp thoại vẫn dùng mã cũ. |
 | SQLite và đồng bộ | Rust khởi tạo SQLite của từng tài khoản. Khi xác nhận đến trễ, Rust hợp nhất các thay đổi trong giao dịch của Android. | Worker Java vẫn gửi yêu cầu và ghi trạng thái đồng bộ. |
 | Lịch nhắc | Rust tính lịch và Capacitor giao cho Android. Sau reboot và mở khóa, hệ điều hành đã phát nhắc bữa tối và nhắc tuần trước khi mở ứng dụng. | Android giữ lịch, quyền và việc phát thông báo. |
