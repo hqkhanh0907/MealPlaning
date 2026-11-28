@@ -69,7 +69,7 @@ describe('AiGeneration', () => {
   const ownerA = { id: 'aaaaaaaaaaaaaaa', username: 'alpha', name: 'Alpha' };
   const ownerB = { id: 'bbbbbbbbbbbbbbb', username: 'bravo', name: 'Bravo' };
 
-  function setupAndroid() {
+  function setupAndroid(generation?: string) {
     spyOn(Capacitor, 'getPlatform').and.returnValue('android');
     const current = signal<AccountIdentity | null>(ownerA);
     const native = jasmine.createSpyObj<NativeGroq>('MealPlanGroq', [
@@ -82,11 +82,22 @@ describe('AiGeneration', () => {
     native.configure.and.resolveTo({ configured: true });
     native.clear.and.resolveTo({ configured: false });
     const services = setup('development-groq', 'development-gemini', [
-      { provide: AccountSession, useValue: { current } },
+      { provide: AccountSession, useValue: { current, nativeGeneration: () => generation } },
       { provide: NATIVE_GROQ, useValue: native },
     ]);
     return { ...services, native, current, credentials: TestBed.inject(GroqCredentials) };
   }
+
+  it('binds key status, configuration and removal to the native login shown in Settings', async () => {
+    const { credentials, native } = setupAndroid('current-login');
+    await credentials.refresh();
+    await credentials.configure();
+    await credentials.remove();
+    const binding = { ownerId: ownerA.id, generation: 'current-login' };
+    expect(native.status).toHaveBeenCalledWith(binding);
+    expect(native.configure).toHaveBeenCalledOnceWith(binding);
+    expect(native.clear).toHaveBeenCalledOnceWith(binding);
+  });
 
   it('refreshes Android provider status on restore and updates after save or removal', async () => {
     const { ai, native, current, credentials } = setupAndroid();

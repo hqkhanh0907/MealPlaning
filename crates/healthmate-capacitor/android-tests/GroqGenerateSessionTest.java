@@ -26,4 +26,12 @@ public final class GroqGenerateSessionTest {
         assertEquals("groq_not_configured", assertThrows(GroqTransport.Failure.class,
             () -> MealPlanGroqPlugin.authorizeGeneration(noKey, "new")).code);
     }
+
+    @Test public void configuringTheFirstKeyRequiresTheDisplayedLoginButNoExistingKey() throws Exception {
+        SessionVault.Session current = session("new", "");
+        MealPlanGroqPlugin.checkGeneration(current, "new");
+        MealPlanGroqPlugin.checkGeneration(current, null);
+        assertThrows(SessionVault.SessionChanged.class, () -> MealPlanGroqPlugin.checkGeneration(current, "old"));
+        assertThrows(SessionVault.SessionChanged.class, () -> MealPlanGroqPlugin.checkGeneration(current, JSONObject.NULL));
+    }
 }

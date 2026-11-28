@@ -1,6 +1,7 @@
 import { computed, effect, inject, Injectable, InjectionToken, signal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { AccountSession, type AccountIdentity } from '../../account/account-session';
+import { nativeOwnerBinding } from '../../account/native-account';
 
 import { rawGroq, NativeGroqError, nativeGroqError, type NativeGroq } from './groq-platform';
 export { NativeGroqError, nativeGroqError, type NativeGroq } from './groq-platform';
@@ -38,7 +39,9 @@ export class GroqCredentials {
     if (!this.supported || !account || this.pendingAccount === account) return;
     const request = ++this.request;
     try {
-      const { configured } = await this.native.status({ ownerId: account.id });
+      const { configured } = await this.native.status(
+        nativeOwnerBinding(account.id, this.account.nativeGeneration?.()),
+      );
       this.applyStatus(account, request, configured);
     } catch {
       this.applyStatus(account, request, false);
@@ -61,7 +64,9 @@ export class GroqCredentials {
     const request = ++this.request;
     this.pendingAccount = account;
     try {
-      const { configured, cancelled } = await this.native[method]({ ownerId: account.id });
+      const { configured, cancelled } = await this.native[method](
+        nativeOwnerBinding(account.id, this.account.nativeGeneration?.()),
+      );
       return this.applyStatus(account, request, configured) && configured && !cancelled;
     } catch (error) {
       if (this.account.current() !== account) return false;

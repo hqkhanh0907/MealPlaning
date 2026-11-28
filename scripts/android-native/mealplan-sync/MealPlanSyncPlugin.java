@@ -93,13 +93,15 @@ public final class MealPlanSyncPlugin extends Plugin {
 
     @PluginMethod public void listDeviceSessions(PluginCall call) {
         String owner = call.getString("ownerId", "");
-        run(call, NETWORK, () -> DeviceSessions.list(vault, owner));
+        String generation = call.getString("generation");
+        run(call, NETWORK, () -> DeviceSessions.list(vault, owner, generation));
     }
 
     @PluginMethod public void revokeDeviceSession(PluginCall call) {
         String owner = call.getString("ownerId", "");
         String id = call.getString("id", "");
-        run(call, NETWORK, () -> DeviceSessions.revoke(vault, owner, id));
+        String generation = call.getString("generation");
+        run(call, NETWORK, () -> DeviceSessions.revoke(vault, owner, generation, id));
     }
 
     @PluginMethod public void enqueue(PluginCall call) {

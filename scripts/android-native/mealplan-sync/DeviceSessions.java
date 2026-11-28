@@ -12,18 +12,18 @@ final class DeviceSessions {
 
     private DeviceSessions() {}
 
-    static JSObject list(SessionVault vault, String owner) throws Exception {
-        return request(vault, owner, PATH, null);
+    static JSObject list(SessionVault vault, String owner, String generation) throws Exception {
+        return request(vault, owner, generation, PATH, null);
     }
 
-    static JSObject revoke(SessionVault vault, String owner, String id) throws Exception {
+    static JSObject revoke(SessionVault vault, String owner, String generation, String id) throws Exception {
         if (!id.matches(ID_PATTERN)) return failure("session_not_found");
-        return request(vault, owner, PATH + "/revoke", new JSONObject().put("id", id));
+        return request(vault, owner, generation, PATH + "/revoke", new JSONObject().put("id", id));
     }
 
-    private static JSObject request(SessionVault vault, String owner, String path, JSONObject body) throws Exception {
+    private static JSObject request(SessionVault vault, String owner, String generation, String path, JSONObject body) throws Exception {
         SessionVault.Session account = vault.read();
-        if (account == null || !account.ownerId.equals(owner)) return failure("account_changed");
+        if (owner == null || !MealPlanSyncPlugin.matchesSyncBinding(account, owner, generation)) return failure("account_changed");
         try {
             JSONObject data = new SessionAuthorizer(vault).request(account, path, body);
             return vault.whileCurrent(account, () -> body == null ? summaries(data) : new JSObject());

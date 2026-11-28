@@ -62,8 +62,13 @@ interface NativeAccount {
   deviceLabel(): Promise<{ label: string }>;
   listDeviceSessions(options: {
     ownerId: string;
+    generation?: string;
   }): Promise<{ devices?: DeviceSessionSummary[]; reason?: string }>;
-  revokeDeviceSession(options: { ownerId: string; id: string }): Promise<{ reason?: string }>;
+  revokeDeviceSession(options: {
+    ownerId: string;
+    generation?: string;
+    id: string;
+  }): Promise<{ reason?: string }>;
   clear(options?: { ownerId?: string; generation?: string }): Promise<void>;
   enqueue(options: { guard?: boolean; ownerId: string }): Promise<void>;
   syncNow(options: { ownerId: string; generation?: string }): Promise<NativeSyncState>;
@@ -81,3 +86,10 @@ interface NativeAccount {
 }
 
 export const nativeAccount = registerPlugin<NativeAccount>('MealPlanSync');
+
+export function nativeOwnerBinding(
+  ownerId: string,
+  generation?: string,
+): { ownerId: string; generation?: string } {
+  return generation === undefined ? { ownerId } : { ownerId, generation };
+}

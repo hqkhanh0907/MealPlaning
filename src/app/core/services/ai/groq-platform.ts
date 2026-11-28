@@ -8,9 +8,9 @@ export interface GroqStatus {
 }
 interface OwnerOptions {
   readonly ownerId: string;
+  readonly generation?: string;
 }
 export interface GroqSendOptions extends OwnerOptions {
-  readonly generation?: string;
   readonly payload: object;
   readonly timeoutMs: number;
 }

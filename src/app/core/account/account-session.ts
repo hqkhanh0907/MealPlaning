@@ -2,7 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { environment } from '../../../environments/environment';
 import { accountNameError } from './account-name';
-import { nativeAccount, type DeviceSessionSummary } from './native-account';
+import { nativeAccount, nativeOwnerBinding, type DeviceSessionSummary } from './native-account';
 import { ACCOUNT_AUTH_PORT, accountAuthSupported, type AccountReply } from './account-auth-port';
 
 const LEGACY_KEY = 'mealplan.session.v1';
@@ -262,7 +262,9 @@ export class AccountSession {
   async listDeviceSessions(): Promise<DeviceSessionSummary[] | null> {
     const account = this.current();
     if (!this.required || !account) return null;
-    const reply = await nativeAccount.listDeviceSessions({ ownerId: account.id });
+    const reply = await nativeAccount.listDeviceSessions(
+      nativeOwnerBinding(account.id, this.nativeGeneration()),
+    );
     if (this.current() !== account || reply.reason === 'account_changed') return null;
     if (reply.reason) throw new AccountRequestError(0, 'Chưa thể tải thiết bị.', reply.reason);
     return reply.devices ?? [];
@@ -271,7 +273,10 @@ export class AccountSession {
   async revokeDeviceSession(id: string): Promise<boolean> {
     const account = this.current();
     if (!this.required || !account) return false;
-    const reply = await nativeAccount.revokeDeviceSession({ ownerId: account.id, id });
+    const reply = await nativeAccount.revokeDeviceSession({
+      ...nativeOwnerBinding(account.id, this.nativeGeneration()),
+      id,
+    });
     if (this.current() !== account || reply.reason === 'account_changed') return false;
     if (reply.reason) throw new AccountRequestError(0, 'Chưa thể thu hồi phiên.', reply.reason);
     return true;
