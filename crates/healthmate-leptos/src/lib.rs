@@ -4,6 +4,8 @@ mod account;
 mod browser;
 #[cfg(target_arch = "wasm32")]
 mod calendar;
+#[cfg(target_arch = "wasm32")]
+mod calendar_hydration;
 pub mod calendar_navigation;
 #[cfg(target_arch = "wasm32")]
 mod daily_insight;

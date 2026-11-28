@@ -6,7 +6,10 @@ import {
   shiftIsoDate,
   weekDates,
 } from '../utils/local-date';
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
+import { AccountSession } from '../account/account-session';
+import { hydrateCalendar } from '../account/calendar-hydration';
 import { MEAL_CALENDAR_WINDOW_DAYS } from '../models/meal-plan.types';
 import type {
   DayPlanWithSlots,
@@ -49,6 +52,8 @@ function clampDate(target: string, today: Date): string {
 
 @Injectable({ providedIn: 'root' })
 export class CalendarStore {
+  private readonly session = Capacitor.getPlatform() === 'android' ? inject(AccountSession) : null;
+  private readonly binding = computed(() => this.session?.dataBinding() ?? null);
   private readonly ingredientStore = inject(IngredientStore);
   readonly addMealForDate = signal<string | null>(null);
   readonly pendingMealNavigation = signal<PendingMealTarget | null>(null);
@@ -58,12 +63,18 @@ export class CalendarStore {
   private readonly profileStore = inject(ProfileStore);
   private readonly localDay = inject(LocalDay);
   private readonly pinnedDate = signal<string | null>(null);
-  private readonly weekTotals = signal<WeekTotals[] | null>(null);
+  private readonly weekTotals = linkedSignal<string | null, WeekTotals[] | null>({
+    source: this.binding,
+    computation: () => null,
+  });
 
   readonly currentDate = computed(() => this.pinnedDate() ?? this.localDay.iso());
   readonly currentView = signal<'day' | 'week'>('day');
   readonly invalidationTick = signal(0);
-  readonly dayPlan = signal<DayPlanWithSlots | null>(null);
+  readonly dayPlan = linkedSignal<string | null, DayPlanWithSlots | null>({
+    source: this.binding,
+    computation: () => null,
+  });
 
   private readonly weekStart = computed(() =>
     localIsoDate(mondayOfWeek(parseLocalDate(this.currentDate()))),
@@ -239,8 +250,23 @@ export class CalendarStore {
   // -- internal ---------------------------------------------------------------
 
   private async hydrateDayPlan(date: string, tick: number): Promise<void> {
+    const binding = this.binding();
     const isCurrent = (): boolean =>
-      this.currentDate() === date && this.invalidationTick() === tick;
+      this.currentDate() === date && this.invalidationTick() === tick && this.binding() === binding;
+    if (this.session) {
+      if (!binding) return;
+      const handled = await hydrateCalendar(
+        {
+          mode: 'day',
+          date,
+          read: () => this.dayPlanRepo.findByDate(date),
+          create: () => this.dayPlanRepo.getOrCreateForDate(date),
+          publish: (day) => this.dayPlan.set(day),
+        },
+        isCurrent,
+      );
+      if (handled || !isCurrent()) return;
+    }
     let result = await this.dayPlanRepo.findByDate(date);
     if (!isCurrent()) return;
 
@@ -260,14 +286,30 @@ export class CalendarStore {
   private async hydrateWeek(days: string[], profileTarget: number, tick: number): Promise<void> {
     const start = days[0];
     const end = days[6];
-    const dayPlans = await this.dayPlanRepo.findByDateRange(start, end);
-    if (
-      this.currentView() !== 'week' ||
-      this.weekStart() !== start ||
-      this.invalidationTick() !== tick ||
-      profileTarget !== (this.profileStore.profile()?.target_calories ?? 0)
-    )
-      return;
+    const binding = this.binding();
+    const isCurrent = (): boolean =>
+      this.binding() === binding &&
+      this.currentView() === 'week' &&
+      this.weekStart() === start &&
+      this.invalidationTick() === tick &&
+      profileTarget === (this.profileStore.profile()?.target_calories ?? 0);
+    const range = () => this.dayPlanRepo.findByDateRange(start, end);
+    if (this.session) {
+      if (!binding) return;
+      const handled = await hydrateCalendar(
+        {
+          mode: 'week',
+          dates: days,
+          target: profileTarget,
+          range,
+          publish: (totals) => this.weekTotals.set(totals),
+        },
+        isCurrent,
+      );
+      if (handled || !isCurrent()) return;
+    }
+    const dayPlans = await range();
+    if (!isCurrent()) return;
 
     const byDate = new Map<string, DayPlanWithSlots>();
     for (const dp of dayPlans) byDate.set(dp.date, dp);
