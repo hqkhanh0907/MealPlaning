@@ -4,16 +4,19 @@ import { firstValueFrom, timeout } from 'rxjs';
 import type { z } from 'zod';
 import { groqApiKey } from '../../../../environments/groq-development';
 import { AccountSession } from '../../account/account-session';
-import { GroqCredentials, NATIVE_GROQ, NativeGroqError, nativeGroqError } from './groq-credentials';
+import { GroqCredentials, NATIVE_GROQ } from './groq-credentials';
+import {
+  generateAndroidGroq,
+  groqPayload,
+  GroqHttpFailure,
+  NativeGroqError,
+  type GroqMessage,
+} from './groq-platform';
 
 export const GROQ_API_KEY = new InjectionToken<string>('GROQ_API_KEY', {
   providedIn: 'root',
   factory: () => groqApiKey,
 });
-
-type MessageContent =
-  | string
-  | ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[];
 
 @Injectable({ providedIn: 'root' })
 export class GroqClient {
@@ -26,22 +29,46 @@ export class GroqClient {
   async generate<T>(
     name: string,
     schema: z.ZodType<T>,
-    messages: { role: 'system' | 'user'; content: MessageContent }[],
+    messages: GroqMessage[],
     timeoutMs: number,
     maxOutputTokens?: number,
   ): Promise<T> {
-    const payload = {
-      model: 'qwen/qwen3.8-27b',
-      response_format: {
-        type: 'json_schema',
-        json_schema: { name, strict: true, schema: schema.toJSONSchema({ target: 'draft-7' }) },
-      },
-      ...(maxOutputTokens ? { max_completion_tokens: maxOutputTokens } : {}),
+    if (this.credentials.supported) {
+      const account = this.account.current();
+      const generation = this.account.nativeGeneration?.();
+      const lease = account
+        ? {
+            ownerId: account.id,
+            generation,
+            isCurrent: () =>
+              this.account.current() === account &&
+              this.account.nativeGeneration?.() === generation,
+          }
+        : null;
+      try {
+        return await generateAndroidGroq(
+          { name, schema, messages, timeoutMs, maxOutputTokens },
+          lease,
+          this.native,
+        );
+      } catch (error) {
+        if (error instanceof GroqHttpFailure) throw new HttpErrorResponse({ status: error.status });
+        if (
+          error instanceof NativeGroqError &&
+          error.code === 'groq_not_configured' &&
+          lease?.isCurrent()
+        )
+          void this.credentials.refresh();
+        throw error;
+      }
+    }
+    const payload = groqPayload(
+      name,
+      schema.toJSONSchema({ target: 'draft-7' }),
       messages,
-    };
-    const content = this.credentials.supported
-      ? await this.generateNative(payload, timeoutMs)
-      : await this.generateWeb(payload, timeoutMs);
+      maxOutputTokens,
+    );
+    const content = await this.generateWeb(payload, timeoutMs);
     return schema.parse(typeof content === 'string' ? JSON.parse(content) : null);
   }
 
@@ -53,23 +80,5 @@ export class GroqClient {
     );
     const response = await firstValueFrom(request.pipe(timeout(timeoutMs)));
     return response?.choices?.[0]?.message?.content;
-  }
-
-  private async generateNative(payload: object, timeoutMs: number): Promise<string | undefined> {
-    const account = this.account.current();
-    if (!account) throw new NativeGroqError('groq_no_session');
-    const response = await this.native
-      .generate({ ownerId: account.id, payload, timeoutMs })
-      .catch((error: unknown) => {
-        if (this.account.current() !== account) throw new NativeGroqError('groq_session_changed');
-        const failure = nativeGroqError(error);
-        if (failure.code === 'groq_not_configured') void this.credentials.refresh();
-        throw failure;
-      });
-    if (this.account.current() !== account) throw new NativeGroqError('groq_session_changed');
-    if (response.status < 200 || response.status >= 300) {
-      throw new HttpErrorResponse({ status: response.status });
-    }
-    return response.content;
   }
 }

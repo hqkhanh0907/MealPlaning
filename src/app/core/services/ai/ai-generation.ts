@@ -9,6 +9,10 @@ import { geminiResponseSchema } from './gemini-response-schema';
 import { GEMINI_ERROR_TOAST, GeminiError, type AiFeature } from './gemini-types';
 import { GROQ_API_KEY, GroqClient } from './groq-client';
 import { GroqCredentials, NativeGroqError } from './groq-credentials';
+import { AiRequestError, providerHttpMessage } from './ai-request-error';
+import { foodPhotoMessages } from './food-photo-request';
+import { groqTextMessages } from './groq-platform';
+export { AiRequestError } from './ai-request-error';
 
 type Provider = 'Groq' | 'Gemini';
 type Capability = 'text' | 'photo';
@@ -29,8 +33,6 @@ interface GenerationOptions<T> {
   readonly maxOutputTokens?: number;
   readonly timeoutMs?: number;
 }
-
-export class AiRequestError extends Error {}
 
 export function aiErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof AiRequestError) return error.message;
@@ -88,12 +90,7 @@ export class AiGeneration {
         .generate(
           options.feature,
           options.schema,
-          [
-            ...(options.systemInstruction
-              ? [{ role: 'system' as const, content: options.systemInstruction }]
-              : []),
-            { role: 'user', content: prompt },
-          ],
+          groqTextMessages(prompt, options.systemInstruction),
           options.timeoutMs ?? 15_000,
           options.maxOutputTokens,
         );
@@ -109,23 +106,9 @@ export class AiGeneration {
   ): Promise<T> {
     const provider = this.requireProvider('photo');
     try {
-      return await this.injector.get(GroqClient).generate(
-        'food_photo_analysis',
-        schema,
-        [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              {
-                type: 'image_url',
-                image_url: { url: `data:${image.mimeType};base64,${image.data}` },
-              },
-            ],
-          },
-        ],
-        60_000,
-      );
+      return await this.injector
+        .get(GroqClient)
+        .generate('food_photo_analysis', schema, foodPhotoMessages(prompt, image), 60_000);
     } catch (error) {
       throw mapRequestError(provider, error);
     }
@@ -140,22 +123,14 @@ function mapRequestError(provider: Provider, error: unknown): Error {
       : error instanceof GeminiError
         ? error.httpStatus
         : undefined;
-  if (status === 401 || status === 403)
-    return new AiRequestError(
-      `${provider} từ chối khóa. Hãy kiểm tra quyền truy cập của khóa ${provider}.`,
-    );
-  if (status === 402)
-    return new AiRequestError(
-      `${provider} yêu cầu thanh toán. Hãy kiểm tra hạn mức tài khoản ${provider}.`,
-    );
-  if (status === 429)
-    return new AiRequestError(`${provider} đã đạt giới hạn yêu cầu. Hãy thử lại sau.`);
+  if (status === 401 || status === 403 || status === 402 || status === 429)
+    return new AiRequestError(providerHttpMessage(provider, status));
   if (error instanceof TimeoutError)
     return new AiRequestError(`${provider} mất quá nhiều thời gian để phản hồi. Hãy thử lại.`);
   if (status === 0 || (error instanceof GeminiError && error.kind === 'network'))
-    return new AiRequestError(`Không kết nối được với ${provider}. Hãy kiểm tra mạng.`);
+    return new AiRequestError(providerHttpMessage(provider, 0));
   if (error instanceof HttpErrorResponse)
-    return new AiRequestError(`${provider} chưa thể xử lý yêu cầu. Hãy thử lại sau.`);
+    return new AiRequestError(providerHttpMessage(provider, error.status));
   if (error instanceof GeminiError) return new AiRequestError(GEMINI_ERROR_TOAST[error.kind]);
   if (error instanceof SyntaxError || error instanceof ZodError)
     return new AiRequestError(`${provider} trả về kết quả không hợp lệ. Hãy thử lại.`);

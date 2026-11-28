@@ -12,6 +12,8 @@ mod dashboard_photo_draft;
 #[cfg(target_arch = "wasm32")]
 mod dashboard_refresh;
 mod fitness;
+#[cfg(target_arch = "wasm32")]
+mod groq_request;
 mod management;
 #[cfg(target_arch = "wasm32")]
 mod menu_suggestion;

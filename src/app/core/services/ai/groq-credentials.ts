@@ -1,65 +1,20 @@
 import { computed, effect, inject, Injectable, InjectionToken, signal } from '@angular/core';
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
 import { AccountSession, type AccountIdentity } from '../../account/account-session';
 
-interface GroqStatus {
-  readonly configured: boolean;
-  readonly cancelled?: boolean;
-}
-
-interface OwnerOptions {
-  readonly ownerId: string;
-}
-
-export interface NativeGroq {
-  status(options: OwnerOptions): Promise<GroqStatus>;
-  configure(options: OwnerOptions): Promise<GroqStatus>;
-  clear(options: OwnerOptions): Promise<GroqStatus>;
-  generate(
-    options: OwnerOptions & { readonly payload: object; readonly timeoutMs: number },
-  ): Promise<{ readonly status: number; readonly content?: string }>;
-}
-
-const bridge = registerPlugin<NativeGroq>('MealPlanGroq');
+import { rawGroq, NativeGroqError, nativeGroqError, type NativeGroq } from './groq-platform';
+export { NativeGroqError, nativeGroqError, type NativeGroq } from './groq-platform';
 
 export const NATIVE_GROQ = new InjectionToken<NativeGroq>('Native Groq', {
   providedIn: 'root',
   // Angular inspects injected objects for methods that the Capacitor proxy would intercept.
   factory: () => ({
-    status: (options) => bridge.status(options),
-    configure: (options) => bridge.configure(options),
-    clear: (options) => bridge.clear(options),
-    generate: (options) => bridge.generate(options),
+    status: (options) => rawGroq.status(options),
+    configure: (options) => rawGroq.configure(options),
+    clear: (options) => rawGroq.clear(options),
+    generate: (options) => rawGroq.generate(options),
   }),
 });
-
-const nativeErrorMessages = {
-  groq_no_session: 'Đăng nhập để dùng Groq.',
-  groq_session_changed: 'Tài khoản đã thay đổi. Hãy thử lại.',
-  groq_not_configured: 'Thêm khóa Groq trong Cài đặt, mục AI.',
-  groq_timeout: 'Groq mất quá nhiều thời gian để phản hồi. Hãy thử lại.',
-  groq_unavailable: 'Không kết nối được với Groq. Hãy kiểm tra mạng.',
-  groq_invalid_response: 'Groq trả về kết quả không hợp lệ. Hãy thử lại.',
-  groq_invalid_request: 'Chưa thể gửi yêu cầu tới Groq. Hãy thử lại.',
-} as const;
-
-type NativeGroqCode = keyof typeof nativeErrorMessages;
-
-export class NativeGroqError extends Error {
-  constructor(readonly code: NativeGroqCode) {
-    super(nativeErrorMessages[code]);
-  }
-}
-
-export function nativeGroqError(error: unknown): NativeGroqError {
-  if (error && typeof error === 'object' && 'code' in error) {
-    const code = error.code;
-    if (typeof code === 'string' && Object.hasOwn(nativeErrorMessages, code)) {
-      return new NativeGroqError(code as NativeGroqCode);
-    }
-  }
-  return new NativeGroqError('groq_unavailable');
-}
 
 @Injectable({ providedIn: 'root' })
 export class GroqCredentials {

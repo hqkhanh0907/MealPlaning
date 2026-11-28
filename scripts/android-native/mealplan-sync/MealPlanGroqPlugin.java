@@ -69,9 +69,16 @@ public final class MealPlanGroqPlugin extends Plugin {
     @PluginMethod public void generate(PluginCall call) {
         run(call, CONTROL, () -> {
             SessionVault.Session account = requireOwner(call);
-            if (account.groqKey.isEmpty()) throw new GroqTransport.Failure("groq_not_configured");
+            authorizeGeneration(account, call.getData().opt("generation"));
             run(call, NETWORK, () -> completeGeneration(call, account));
         });
+    }
+
+    static void authorizeGeneration(SessionVault.Session account, Object expectedGeneration) throws Exception {
+        if (expectedGeneration != null && !account.generation.equals(expectedGeneration)) {
+            throw new SessionVault.SessionChanged();
+        }
+        if (account.groqKey.isEmpty()) throw new GroqTransport.Failure("groq_not_configured");
     }
 
     private void completeGeneration(PluginCall call, SessionVault.Session account) throws Exception {
