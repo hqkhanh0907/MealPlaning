@@ -1,6 +1,8 @@
 use crate::{ReadError, account_database_path, read_account};
-use healthmate_domain::dates::parse_local_date;
-use healthmate_domain::profile::{Measurement, birth_date_error, body_measurement_error};
+use healthmate_domain::dates::{NaiveDate, parse_local_date};
+use healthmate_domain::profile::{
+    Measurement, ProfilePatch, birth_date_error, body_measurement_error, update_measurement_targets,
+};
 use healthmate_store::{Error as StoreError, SCHEMA_VERSION, profile};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde_json::{Value, json};
@@ -79,7 +81,15 @@ pub fn execute(
         })?;
         return Ok(json!({"value":value,"changed":false}));
     }
-    if !matches!(op, "insert" | "update") {
+    let today = command["today"].as_str().unwrap_or_default();
+    if op == "refreshTargets" {
+        let current = read_account(directory, owner, database, |db| {
+            profile::get(db).map_err(|_| ReadError::Query)
+        })?;
+        if target_patch(current.as_ref(), today)?.is_none() {
+            return Ok(json!({"value":current,"changed":false}));
+        }
+    } else if !matches!(op, "insert" | "update") {
         return Err(ProfileError::Invalid("Unknown profile operation".into()));
     }
     let path = account_database_path(directory, owner, database)?;
@@ -100,6 +110,16 @@ pub fn execute(
         .map_err(|_| ReadError::Query)?;
     if version != SCHEMA_VERSION {
         return Err(ReadError::NotReady.into());
+    }
+    if op == "refreshTargets" {
+        let current = profile::get(&tx)?;
+        let Some((date, patch)) = target_patch(current.as_ref(), today)? else {
+            return Ok(json!({"value":current,"changed":false}));
+        };
+        let changed = profile::update_on(&tx, &patch, date, before_write)?;
+        let value = profile::get(&tx)?;
+        tx.commit().map_err(|_| ReadError::Query)?;
+        return Ok(json!({"value":value,"changed":changed}));
     }
     let data = &command["data"];
     let parsed_date = parse_local_date(command["today"].as_str().unwrap_or_default());
@@ -156,4 +176,40 @@ pub fn execute(
     };
     tx.commit().map_err(|_| ReadError::Query)?;
     Ok(json!({"value":value,"changed":changed}))
+}
+
+fn target_patch(
+    row: Option<&Value>,
+    today: &str,
+) -> Result<Option<(NaiveDate, Value)>, ProfileError> {
+    let Some(row) = row.filter(|row| row["birth_date"].as_str().is_some_and(|s| !s.is_empty()))
+    else {
+        return Ok(None);
+    };
+    let date = parse_local_date(today)
+        .ok_or_else(|| ProfileError::Invalid("Ngày sinh không hợp lệ.".into()))?;
+    let profile = serde_json::from_value(row.clone()).map_err(StoreError::from)?;
+    let changes = update_measurement_targets(&profile, ProfilePatch::default(), date)
+        .map_err(|message| ProfileError::Invalid(message.into()))?;
+    if changes == ProfilePatch::default() {
+        return Ok(None);
+    }
+    Ok(Some((
+        date,
+        serde_json::to_value(changes).map_err(StoreError::from)?,
+    )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_profile_without_a_birth_date_has_no_targets_to_refresh() {
+        assert!(
+            target_patch(Some(&json!({"birth_date":null})), "2027-02-28")
+                .unwrap()
+                .is_none()
+        );
+    }
 }

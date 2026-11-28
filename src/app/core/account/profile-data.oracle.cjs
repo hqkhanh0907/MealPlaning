@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const { createRequire } = require('node:module');
+const { createRequire, Module } = require('node:module');
+const { execFileSync } = require('node:child_process');
 const root = path.resolve(__dirname, '../../../..');
 const app = createRequire(path.join(root, 'package.json'));
 app('tsx/cjs');
@@ -12,6 +13,31 @@ const { Database } = app(path.join(root, 'src/app/core/services/database/databas
 const { UserProfileRepository } = app(
   path.join(root, 'src/app/core/repositories/user-profile.repository.ts'),
 );
+function profileStoreType() {
+  const relative = 'src/app/core/stores/profile.store.ts';
+  const filename = path.join(root, relative);
+  const revision = process.env.PROFILE_TARGET_ORACLE_REVISION;
+  if (!revision) return app(filename).ProfileStore;
+  const source = execFileSync('git', ['-C', root, 'show', revision + ':' + relative], {
+    encoding: 'utf8',
+  });
+  const ts = app('typescript');
+  const pinned = new Module(filename, module);
+  pinned.filename = filename;
+  pinned.paths = Module._nodeModulePaths(path.dirname(filename));
+  pinned._compile(
+    ts.transpileModule(source, {
+      compilerOptions: {
+        experimentalDecorators: true,
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText,
+    filename,
+  );
+  return pinned.exports.ProfileStore;
+}
+const ProfileStore = profileStoreType();
 const native = JSON.parse(fs.readFileSync(0, 'utf8'));
 const sql = new DatabaseSync(process.argv[2]);
 const database = {
@@ -20,6 +46,10 @@ const database = {
 };
 const injector = ng.Injector.create({ providers: [{ provide: Database, useValue: database }] });
 const repository = ng.runInInjectionContext(injector, () => new UserProfileRepository());
+const store = ng.runInInjectionContext(
+  ng.Injector.create({ providers: [{ provide: UserProfileRepository, useValue: repository }] }),
+  () => new ProfileStore(),
+);
 function canonical(values) {
   const ids = new Map();
   return JSON.parse(
@@ -52,6 +82,10 @@ function canonical(values) {
       switch (command.op) {
         case 'get':
           value = await repository.getProfile();
+          break;
+        case 'refreshTargets':
+          await store.loadProfile(day);
+          value = store.profile();
           break;
         case 'latestWeight':
           value = await repository.getLatestWeightLog();

@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { v4 as uuidv4 } from 'uuid';
-import { ProfileData } from '../account/profile-data';
+import { ProfileData, type ProfileResult } from '../account/profile-data';
 import { localIsoDate } from '../utils/local-date';
 import { Database } from '../services/database/database';
 import { UserProfile } from '../models/user-profile.model';
@@ -55,6 +55,12 @@ export class UserProfileRepository {
       if (result.native) return result.value;
     }
     return this.db.getOne<UserProfile>('SELECT * FROM user_profile LIMIT 1');
+  }
+
+  async refreshTargetsOn(today: Date): Promise<ProfileResult<UserProfile | null>> {
+    return this.native
+      ? this.native.run({ op: 'refreshTargets', today: localIsoDate(today) })
+      : { native: false };
   }
 
   async getLatestWeightLog(): Promise<WeightLogEntry | null> {

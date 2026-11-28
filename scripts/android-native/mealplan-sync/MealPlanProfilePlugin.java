@@ -15,7 +15,7 @@ public final class MealPlanProfilePlugin extends AccountDatabaseBridge {
 
     @Override protected boolean accepts(String op) {
         return switch (op) {
-            case "get", "latestWeight", "previousWeight", "insert", "update" -> true;
+            case "get", "latestWeight", "previousWeight", "insert", "update", "refreshTargets" -> true;
             default -> false;
         };
     }

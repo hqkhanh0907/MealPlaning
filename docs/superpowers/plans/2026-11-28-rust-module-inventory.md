@@ -18,6 +18,27 @@ Ngày 28/11/2026. Khanh đã chọn Capacitor + Leptos cho Android. Mốc Git l�
 
 Danh sách đường dẫn sau đây là bản kiểm kê tại mốc ban đầu. Các kế hoạch theo từng phần ghi lệnh kiểm và kết quả của các thay đổi về sau.
 
+## Các mô-đun bổ sung đến commit `1256c720`
+
+Git theo dõi 272 tệp TypeScript dưới `src/` sau khi loại tệp spec, parity, thư mục `__test__` và `src/test.ts`. Trong đó, bảng dưới bổ sung 50 đường dẫn còn thiếu ở bảng ban đầu. Cấu hình và fixture cũng nằm trong phép đếm.
+
+| Mô-đun TypeScript | Đường chạy và phần còn lại |
+|---|---|
+| `src/main.android.ts`, `src/app/account-entry.ts`, `src/app/onboarding-entry.ts`, `src/app/core/leptos-module.ts` | Android nạp WASM để quyết định màn đầu. Tài khoản đã có hồ sơ vẫn vào shell Angular. |
+| `src/app/core/account/account-auth-port.ts`, `src/app/core/account/bound-data.ts` | Chuyển yêu cầu qua Capacitor và xác minh chủ, thế hệ phiên, kết quả. Nghiệp vụ đăng nhập chạy trong Rust. |
+| `src/app/core/account/dashboard-read.ts`, `src/app/core/account/calendar-read.ts`, `src/app/core/account/catalog-read.ts` | Rust đọc cơ sở dữ liệu của tài khoản. TypeScript kiểm phản hồi và chọn kết nối đang ghi khi có giao dịch lồng. |
+| `src/app/core/account/catalog-write.ts`, `src/app/core/account/meal-log-data.ts`, `src/app/core/account/workout-data.ts`, `src/app/core/account/profile-data.ts`, `src/app/core/account/seed-data.ts` | Các cổng này gọi Rust để lưu nguyên liệu, bữa ăn, buổi tập, hồ sơ và dữ liệu mẫu. Web giữ đường đối chiếu. |
+| `src/app/core/services/camera/photo-recovery.ts`, `src/app/core/services/database/adopt-document-connection.ts` | Cổng ảnh gọi plugin theo tài khoản. Helper SQLite nhận lại kết nối khi WebView tải lại giữa giao dịch. |
+| `src/app/features/account/leptos/account-renderer.ts`, `src/app/features/account/leptos/account.page.ts`, `src/app/features/account/leptos/entry.ts` | Host đăng nhập trong Angular phục vụ web và đường dự phòng. Màn Android chưa có phiên có thể khởi động trực tiếp bằng Leptos. |
+| `src/app/features/onboarding/leptos/elements.ts`, `src/app/features/onboarding/leptos/onboarding-renderer.ts`, `src/app/features/onboarding/leptos/onboarding.page.ts`, `src/app/features/onboarding/leptos/startup-platform.ts` | Rust quản lý biểu mẫu cho tài khoản mới. TypeScript nối custom element, vòng đời Android và các cổng dữ liệu. |
+| `src/app/features/calendar/leptos/calendar-body.ts`, `src/app/features/calendar/leptos/calendar-renderer.ts`, `src/app/features/calendar/leptos/calendar.page.ts`, `src/app/features/calendar/leptos/calendar.routes.ts`, `src/app/features/calendar/leptos/logging/logging-picker.ts`, `src/app/features/calendar/leptos/logging/picker-renderer.ts` | Leptos vẽ nội dung ngày, tuần và bộ chọn món. Host Angular còn điều phối route, hộp thoại, store và yêu cầu AI. |
+| `src/app/features/management/leptos/catalog.page.ts`, `src/app/features/management/leptos/dish.page.ts`, `src/app/features/management/leptos/ingredient.page.ts`, `src/app/features/management/leptos/management.routes.ts`, `src/app/features/management/leptos/renderer.ts` | Leptos vẽ danh mục và phần biểu mẫu. Angular giữ bộ điều khiển chỉnh sửa và phối hợp lưu công thức. |
+| `src/app/features/fitness/leptos/fitness.routes.ts`, `src/app/features/fitness/leptos/history.page.ts`, `src/app/features/fitness/leptos/library.page.ts`, `src/app/features/fitness/leptos/picker.ts`, `src/app/features/fitness/leptos/plans.page.ts`, `src/app/features/fitness/leptos/renderer.ts`, `src/app/features/fitness/leptos/schedule.ts`, `src/app/features/fitness/leptos/session.page.ts`, `src/app/features/fitness/leptos/today.page.ts` | Các host gọi Leptos cho màn tập và hướng dẫn. Angular còn điều phối buổi, bản nháp hiệp, đồng hồ nghỉ và điều hướng. |
+| `src/app/features/settings/leptos/editor/editor.page.ts`, `src/app/features/settings/leptos/settings-devices.ts`, `src/app/features/settings/leptos/settings-renderer.ts`, `src/app/features/settings/leptos/settings-section.ts`, `src/app/features/settings/leptos/settings.page.ts`, `src/app/features/settings/leptos/settings.routes.ts` | Leptos vẽ các mục Cài đặt. Host Angular nối biểu mẫu, phiên thiết bị và điều hướng. |
+| `src/app/features/settings/leptos/settings.fixture.ts` | Fixture tạo dữ liệu Cài đặt cho phép đối chiếu hai giao diện. |
+
+## Phạm vi kiểm kê ban đầu
+
 **Phạm vi phía ứng dụng gồm 224 đường dẫn TypeScript dưới `src/`.** Có 215 đường dẫn dưới `src/app/`, gồm bốn tệp mới của Tổng quan Leptos. Chín đường dẫn còn lại gồm điểm vào, polyfill, khai báo kiểu và cấu hình. Các tệp dùng chung một hàng có cùng đích và cùng phép kiểm. Mọi đường dẫn tính từ gốc kho.
 
 “Có ca” xác nhận có mã kiểm thử cho hành vi nêu trong hàng. “Chờ giao diện” yêu cầu chạy hành vi trên APK Leptos. Khi cần xác nhận chức năng sản phẩm, dựng và cài lại từ đúng nguồn rồi chụp bằng chứng mới. Lần kiểm kê này đối chiếu tệp và mã nguồn, chưa chạy lại các bộ kiểm.

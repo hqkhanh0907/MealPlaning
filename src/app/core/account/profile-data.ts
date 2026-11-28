@@ -7,6 +7,7 @@ import type { UserProfile } from '../models/user-profile.model';
 export type ProfileCommand =
   | { op: 'get' | 'latestWeight' }
   | { op: 'previousWeight'; beforeDate: string }
+  | { op: 'refreshTargets'; today: string }
   | { op: 'insert' | 'update'; today: string; data: Partial<UserProfile> };
 export type ProfilePort = DataPort<ProfileCommand>;
 const native = registerPlugin<ProfilePort>('MealPlanProfile');
