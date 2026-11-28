@@ -15,8 +15,12 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target/leptos
+      GROQ_REQUEST_ORACLE_REVISION: fe699b2b76dc4dbd12279a5a9511d62036990543
+      MEAL_EDIT_ORACLE_REVISION: 367cef8800547c8dac2afb72836760f81fa7c329
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch the original Angular implementations used for comparison
+        run: git fetch --no-tags --depth=1 origin "$GROQ_REQUEST_ORACLE_REVISION" "$MEAL_EDIT_ORACLE_REVISION"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -29,6 +33,8 @@ jobs:
       - run: cargo test --manifest-path crates/healthmate-leptos/Cargo.toml --locked
       - run: cargo test --locked -p healthmate-domain --test dashboard_presentation -- --include-ignored
       - run: npm run test:leptos
+      - name: Compare Android text and photo requests with the original client
+        run: node src/app/core/services/ai/groq-request.oracle.cjs target/leptos-web
       - run: node crates/healthmate-leptos/tests/browser.mjs
         env:
           LEPTOS_PKG: ${{ github.workspace }}/target/leptos-web
