@@ -20,13 +20,15 @@ jobs:
       RECIPE_ORACLE_REVISION: 023cbad4e323a5c1b8a6cb624b52f34427f11e22
       FITNESS_SESSION_ORACLE_REVISION: 0bb366b525590a8b1c1cf71f34fa66a77386deaf
       CALENDAR_HYDRATION_ORACLE_REVISION: 6eadc7fbf6b3ed154e85c7eaef6948150d94bd5e
+      CALENDAR_PROPOSAL_ORACLE_REVISION: eec67655d6f79150e7f65b1871058a60da51a892
     steps:
       - uses: actions/checkout@v4
       - name: Fetch the original Angular implementations used for comparison
         run: |
           git fetch --no-tags --depth=1 origin "$GROQ_REQUEST_ORACLE_REVISION" \
             "$MEAL_EDIT_ORACLE_REVISION" "$RECIPE_ORACLE_REVISION" \
-            "$FITNESS_SESSION_ORACLE_REVISION" "$CALENDAR_HYDRATION_ORACLE_REVISION"
+            "$FITNESS_SESSION_ORACLE_REVISION" "$CALENDAR_HYDRATION_ORACLE_REVISION" \
+            "$CALENDAR_PROPOSAL_ORACLE_REVISION"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -41,6 +43,8 @@ jobs:
       - run: npm run test:leptos
       - name: Compare Android text and photo requests with the original client
         run: node src/app/core/services/ai/groq-request.oracle.cjs target/leptos-web
+      - name: Compare daily meal proposals and logged meals with the previous service
+        run: node crates/healthmate-leptos/tests/calendar-proposal.oracle.cjs target/leptos-web
       - name: Verify calendar hydration and workout recovery against their original stores
         run: |
           node crates/healthmate-leptos/tests/calendar-hydration.oracle.cjs target/leptos-web

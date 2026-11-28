@@ -31,7 +31,7 @@ export async function dashboardGroqStatus(
     return false;
   }
 }
-function dashboardError(error: unknown): Error {
+export function groqGenerationError(error: unknown): Error {
   if (error instanceof NativeGroqError) return new AiRequestError(error.message);
   if (error instanceof GroqHttpFailure)
     return new AiRequestError(providerHttpMessage('Groq', error.status));
@@ -59,7 +59,7 @@ export async function dashboardGroqInsight(
       ),
     );
   } catch (error) {
-    throw dashboardError(error);
+    throw groqGenerationError(error);
   }
 }
 export async function dashboardGroqPhoto(
@@ -82,6 +82,6 @@ export async function dashboardGroqPhoto(
       ),
     );
   } catch (error) {
-    throw dashboardError(error);
+    throw groqGenerationError(error);
   }
 }
