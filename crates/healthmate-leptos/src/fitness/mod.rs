@@ -1,5 +1,7 @@
 #[cfg(target_arch = "wasm32")]
 mod browser;
+#[cfg(target_arch = "wasm32")]
+pub(crate) use browser::mount_fitness;
 #[cfg(any(test, target_arch = "wasm32"))]
 mod discovery;
 #[cfg(any(test, target_arch = "wasm32"))]

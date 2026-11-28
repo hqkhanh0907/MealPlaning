@@ -1,0 +1,6 @@
+app-retained-fitness [data-rust-retained='fitness'] {
+  display: contents;
+}
+app-retained-fitness [data-fitness-route='/training/today'] [data-fit-nav] {
+  display: none;
+}

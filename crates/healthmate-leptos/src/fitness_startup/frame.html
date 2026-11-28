@@ -1,0 +1,196 @@
+<ion-header
+  ><ion-toolbar
+    ><ion-buttons slot="start"
+      ><ion-button data-fitness-act="back" aria-label="Quay lại" data-testid="workout-back"
+        ><ion-icon
+          slot="icon-only"
+          name="arrow-back-outline"
+          aria-hidden="true"
+        ></ion-icon></ion-button></ion-buttons
+    ><ion-title></ion-title></ion-toolbar
+></ion-header>
+<ion-content class="fitness-page">
+  <div data-fit-today></div>
+  <div data-fit-session>
+    <p data-fit-loading class="status-banner" role="status">Đang tải dữ liệu tập luyện…</p>
+    <div data-fit-error class="status-banner status-banner--error">
+      <p data-fit-error-text role="alert"></p>
+      <ion-button fill="outline" data-fit-retry data-fitness-act="retry">Thử lại</ion-button>
+    </div>
+    <p data-fit-success class="status-banner status-banner--success" role="status"></p>
+    <section
+      class="fitness-card active-workout"
+      aria-labelledby="active-workout-title"
+      data-fit-active
+    >
+      <header class="section-header">
+        <div>
+          <p class="eyebrow">Buổi tập đang diễn ra</p>
+          <h2 id="active-workout-title"></h2>
+        </div>
+        <div class="active-workout__actions">
+          <ion-button
+            fill="clear"
+            size="small"
+            color="medium"
+            data-fitness-act="cancel"
+            aria-label="Hủy buổi tập"
+            ><ion-icon slot="icon-only" name="close-circle-outline"></ion-icon
+          ></ion-button>
+        </div>
+      </header>
+      <div class="empty-workout" data-fit-empty>
+        <ion-icon name="barbell-outline" aria-hidden="true"></ion-icon
+        ><strong>Chưa có bài tập</strong
+        ><ion-button fill="solid" data-fitness-act="picker"
+          ><ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon> Thêm bài tập
+        </ion-button>
+      </div>
+      <div data-fit-tabs></div>
+      <article class="set-logger" data-fit-logger>
+        <div class="set-entry">
+          <header>
+            <div>
+              <strong data-fit-name></strong
+              ><ion-button fill="clear" size="small" data-fitness-act="guide"
+                >Xem kỹ thuật</ion-button
+              ><span data-fit-prescription></span><span data-fit-volume></span>
+            </div>
+            <ion-button
+              fill="clear"
+              size="small"
+              color="medium"
+              aria-label="Xóa bài này khỏi buổi tập"
+              data-fitness-act="removeExercise"
+              ><ion-icon slot="icon-only" name="trash-outline"></ion-icon
+            ></ion-button>
+          </header>
+          <app-workout-substitution data-fit-substitution></app-workout-substitution>
+          <p data-fit-last class="last-performance"></p>
+          <div data-fit-entry></div>
+        </div>
+        <div data-fit-effort></div>
+        <div class="logger-actions">
+          <div data-fit-actions></div>
+          <app-rest-timer
+            ><section class="rest-timer" aria-label="Bộ đếm nghỉ">
+              <div class="rest-timer__status">
+                <ion-icon name="timer-outline" aria-hidden="true"></ion-icon>
+                <div><span role="status"></span><strong></strong></div>
+              </div>
+              <div class="rest-timer__actions">
+                <ion-button fill="clear" size="small" data-fitness-act="timerStart"
+                  >Bắt đầu</ion-button
+                ><ion-button
+                  fill="clear"
+                  size="small"
+                  data-fitness-act="timerReset"
+                  aria-label="Đặt lại bộ đếm nghỉ"
+                  ><ion-icon slot="icon-only" name="refresh-outline"></ion-icon
+                ></ion-button>
+              </div></section
+          ></app-rest-timer>
+        </div>
+        <div data-fit-rows></div>
+      </article>
+      <div class="free-mode" data-fit-add>
+        <button
+          type="button"
+          class="free-mode__toggle"
+          aria-label="Thêm bài tập tự do"
+          data-fitness-act="picker"
+        >
+          <ion-icon name="add-outline" aria-hidden="true"></ion-icon>Thêm bài tập tự do
+        </button>
+      </div>
+    </section>
+    <section class="fitness-card" data-fit-no-session>
+      <h2>Chưa có buổi đang tập</h2>
+      <ion-button data-fitness-act="today">Về Hôm nay</ion-button>
+    </section>
+  </div></ion-content
+>
+<ion-footer class="active-workout-footer" data-fit-footer
+  ><ion-toolbar
+    ><ion-button
+      expand="block"
+      fill="solid"
+      data-fitness-act="finish"
+      aria-label="Hoàn thành buổi tập"
+      ><ion-icon slot="start" name="checkmark-circle-outline" aria-hidden="true"></ion-icon>Hoàn
+      thành buổi tập</ion-button
+    ></ion-toolbar
+  ></ion-footer
+>
+<ion-tab-bar class="apple-tab-bar" slot="bottom" aria-label="Tập luyện" data-fit-nav>
+  <ion-tab-button tab="today" selected data-fitness-act="today" data-testid="workout-tab-today"
+    ><ion-icon name="barbell-outline"></ion-icon><ion-label>Hôm nay</ion-label></ion-tab-button
+  >
+  <ion-tab-button tab="plans" data-fitness-act="plans" data-testid="workout-tab-plans"
+    ><ion-icon name="calendar-outline"></ion-icon><ion-label>Giáo án</ion-label></ion-tab-button
+  >
+  <ion-tab-button tab="exercises" data-fitness-act="exercises" data-testid="workout-tab-exercises"
+    ><ion-icon name="library-outline"></ion-icon><ion-label>Bài tập</ion-label></ion-tab-button
+  >
+  <ion-tab-button tab="history" data-fitness-act="history" data-testid="workout-tab-history"
+    ><ion-icon name="time-outline"></ion-icon><ion-label>Lịch sử</ion-label></ion-tab-button
+  ></ion-tab-bar
+>
+<ion-modal data-fit-modal
+  ><div class="ion-page">
+    <ion-header data-fit-sheet-head class="wsm-header"
+      ><ion-toolbar data-fit-sheet-bar class="wsm-toolbar">
+        <ion-buttons slot="start" data-fit-sheet-back hidden
+          ><button
+            type="button"
+            class="eps-icon-button"
+            data-fitness-act="dismiss"
+            aria-label="Quay lại"
+          >
+            <ion-icon name="arrow-back-outline" aria-hidden="true"></ion-icon></button
+        ></ion-buttons>
+        <ion-title class="wsm-title" tabindex="-1"></ion-title>
+        <ion-buttons slot="end" data-fit-guide-close hidden
+          ><ion-button data-fitness-act="dismiss">Đóng</ion-button></ion-buttons
+        >
+        <button
+          data-fit-sheet-close
+          slot="end"
+          type="button"
+          class="wsm-close"
+          aria-label="Đóng"
+          data-fitness-act="dismiss"
+        >
+          <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+        </button> </ion-toolbar></ion-header
+    ><ion-content class="wsm-content"
+      ><div data-fit-guide></div>
+      <div data-fit-picklist>
+        <div data-fit-pickcontrols></div>
+        <div data-fit-exercises></div>
+      </div>
+      <div data-fit-summary>
+        <section class="wsm-hero">
+          <ion-icon class="wsm-hero__badge" name="checkmark-circle-outline"></ion-icon>
+          <h2 class="wsm-hero__name"></h2>
+        </section>
+        <section class="wsm-stats" aria-label="Tổng kết buổi tập">
+          <article class="wsm-stat">
+            <ion-icon name="list-outline"></ion-icon><strong data-fit-count></strong
+            ><span>hiệp đã ghi</span>
+          </article>
+          <article class="wsm-stat">
+            <ion-icon name="barbell-outline"></ion-icon><strong data-fit-kg></strong
+            ><span>khối lượng</span>
+          </article>
+          <article class="wsm-stat">
+            <ion-icon name="time-outline"></ion-icon><strong data-fit-duration></strong
+            ><span>thời lượng</span>
+          </article>
+        </section>
+        <div data-fit-review></div>
+        <button type="button" class="wsm-done" data-fitness-act="dismiss">Xong</button>
+      </div></ion-content
+    >
+  </div></ion-modal
+>

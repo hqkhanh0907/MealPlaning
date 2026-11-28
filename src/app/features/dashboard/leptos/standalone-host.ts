@@ -45,10 +45,12 @@ export function mountDashboardHost(
   go: (path: string) => void,
   includeCalendar = false,
   includeManagement = false,
+  includeFitness = false,
 ): {
   page: HTMLElement;
   calendar: HTMLElement | null;
   management: HTMLElement | null;
+  fitness: HTMLElement | null;
   select(tab: DocumentTab): void;
   free(): void;
 } {
@@ -58,12 +60,19 @@ export function mountDashboardHost(
   const outer = document.createElement('ion-app');
   document.querySelector('app-root')!.replaceChildren(outer);
   delete document.documentElement.dataset['theme'];
-  const frame = wasm.mountDashboardTabs(outer, go, includeCalendar, includeManagement);
+  const frame = wasm.mountDashboardTabs(
+    outer,
+    go,
+    includeCalendar,
+    includeManagement,
+    includeFitness,
+  );
   const page = outer.querySelector<HTMLElement>('app-leptos-dashboard')!;
   return {
     page,
     calendar: outer.querySelector('app-leptos-calendar'),
     management: outer.querySelector('[data-rust-startup=management]'),
+    fitness: outer.querySelector('[data-workout-host]'),
     select: (tab) =>
       frame.selectTab ? frame.selectTab(tab) : frame.selectCalendar?.(tab === 'calendar'),
     free: () => frame.free(),

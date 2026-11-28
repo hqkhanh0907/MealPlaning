@@ -11,6 +11,9 @@ public final class MealPlanWorkoutPlugin extends AccountDatabaseBridge {
 
     @Override protected boolean accepts(String op) {
         return switch (op) {
+            case "cancelSession", "undoCancel", "removeExerciseFromSession", "deleteSet", "workoutSessionStatus" -> true;
+            case "fitnessHome", "seedFitnessExercises", "seedFitnessPlans", "fitnessPlaces", "saveFitnessPlace" -> true;
+            case "fitnessDefaultPlace", "fitnessLastSets" -> true;
             case "addSet", "skipSet", "completeSession", "reviseCompletedSet", "getSession", "getActiveSession" -> true;
             case "previewMovements", "startGuidedSession", "startFreeSession", "startComposedSession", "replaySession" -> true;
             case "replaceMovement", "addExerciseToSession", "getWorkoutExercise" -> true;

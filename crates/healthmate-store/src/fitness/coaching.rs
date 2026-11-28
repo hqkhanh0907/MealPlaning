@@ -311,7 +311,7 @@ pub fn last_sets(db: &Connection, place: Option<&str>) -> Result<Vec<Value>> {
 pub fn record_completion_note(db: &Connection, id: &str, note: &str) -> Result<()> {
     write_completion_note(db, id, note.trim(), || Ok(()))
 }
-fn js_trim(s: &str) -> &str {
+pub(super) fn js_trim(s: &str) -> &str {
     s.trim_matches(|c: char| c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()))
 }
 pub fn record_repository_note(

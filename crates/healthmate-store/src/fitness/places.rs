@@ -40,6 +40,9 @@ pub(super) fn set_pref(db: &Connection, key: &str, value: &str) -> Result<()> {
 pub fn list_places(db: &Connection) -> Result<Vec<ExercisePlace>> {
     list_places_with_trim(db, str::trim)
 }
+pub fn repository_places(db: &Connection) -> Result<Vec<ExercisePlace>> {
+    list_places_with_trim(db, super::coaching::js_trim)
+}
 pub(super) fn list_places_with_trim(
     db: &Connection,
     trim: fn(&str) -> &str,
@@ -70,18 +73,39 @@ pub(super) fn list_places_with_trim(
     Ok(result)
 }
 pub fn save_place(db: &mut Connection, place: &ExercisePlace) -> Result<Vec<ExercisePlace>> {
-    let mut next = place.clone();
-    next.name = next.name.trim().to_owned();
-    if next.name.is_empty() || !DEFAULTS.iter().any(|(id, _)| *id == next.id) {
-        return Err(invalid("Hồ sơ nơi tập không hợp lệ."));
-    }
+    let next = normalized_place(place, str::trim)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    set_pref(
-        &tx,
-        &format!("{PREFIX}{}", next.id),
-        &serde_json::to_string(&next)?,
-    )?;
+    write_place(&tx, &next)?;
     let all = list_places(&tx)?;
     tx.commit()?;
     Ok(all)
+}
+pub fn save_repository_place(
+    tx: &rusqlite::Transaction<'_>,
+    raw: &serde_json::Value,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    if raw.get("equipment").is_none() {
+        return Err(invalid("Hồ sơ nơi tập không hợp lệ."));
+    }
+    let place =
+        serde_json::from_value(raw.clone()).map_err(|_| invalid("Hồ sơ nơi tập không hợp lệ."))?;
+    let next = normalized_place(&place, super::coaching::js_trim)?;
+    before_write()?;
+    write_place(tx, &next)
+}
+fn normalized_place(place: &ExercisePlace, trim: fn(&str) -> &str) -> Result<ExercisePlace> {
+    let mut next = place.clone();
+    next.name = trim(&next.name).to_owned();
+    if next.name.is_empty() || !DEFAULTS.iter().any(|(id, _)| *id == next.id) {
+        return Err(invalid("Hồ sơ nơi tập không hợp lệ."));
+    }
+    Ok(next)
+}
+fn write_place(tx: &rusqlite::Transaction<'_>, next: &ExercisePlace) -> Result<()> {
+    set_pref(
+        tx,
+        &format!("{PREFIX}{}", next.id),
+        &serde_json::to_string(&next)?,
+    )
 }

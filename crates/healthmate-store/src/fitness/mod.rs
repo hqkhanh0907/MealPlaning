@@ -6,9 +6,14 @@ mod progress;
 mod sessions;
 pub mod start;
 
-pub use catalog::{ensure_seed_exercises, list_exercises};
+pub use catalog::{
+    ensure_seed_exercises, exercise_seed_current, list_exercises, seed_exercises_in,
+};
 pub use coaching::*;
-pub use places::{ExercisePlace, default_place, list_places, save_place, set_default_place};
+pub use places::{
+    ExercisePlace, default_place, list_places, repository_places, save_place,
+    save_repository_place, set_default_place,
+};
 pub use plans::*;
 pub use progress::*;
 pub use sessions::*;

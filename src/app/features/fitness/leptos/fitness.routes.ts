@@ -2,6 +2,7 @@ import { inject, type Type } from '@angular/core';
 import type { Routes } from '@angular/router';
 import { WorkoutNavigation } from '../workout-navigation';
 import { loadFitness } from './renderer';
+import { dashboardDocument } from '../../dashboard/leptos/resident';
 
 async function page(
   load: () => Promise<{ default: Type<unknown> }>,
@@ -18,10 +19,12 @@ export default [
   {
     path: 'session',
     loadComponent: () =>
-      page(
-        () => import('./session.page'),
-        () => import('../fitness.page'),
-      ),
+      dashboardDocument.resident?.mountFitness
+        ? import('./retained-fitness.page').then((m) => m.default)
+        : page(
+            () => import('./session.page'),
+            () => import('../fitness.page'),
+          ),
   },
   {
     path: '',
@@ -31,10 +34,12 @@ export default [
       {
         path: 'today',
         loadComponent: () =>
-          page(
-            () => import('./today.page'),
-            () => import('../today/workout-today'),
-          ),
+          dashboardDocument.resident?.mountFitness
+            ? import('./retained-fitness.page').then((m) => m.default)
+            : page(
+                () => import('./today.page'),
+                () => import('../today/workout-today'),
+              ),
       },
       {
         path: 'plans',

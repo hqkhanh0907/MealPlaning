@@ -14,11 +14,13 @@ pub fn mount_tabs(
     go: js_sys::Function,
     includes_calendar: Option<bool>,
     includes_management: Option<bool>,
+    includes_fitness: Option<bool>,
 ) -> DashboardTabs {
     let owner = Owner::new();
     let selected = owner.with(|| RwSignal::new("dashboard"));
     let includes_calendar = includes_calendar == Some(true);
     let includes_management = includes_management == Some(true);
+    let includes_fitness = includes_fitness == Some(true);
     let mounted=owner.with(||mount_to(root,move||{
         let tabs=[("dashboard","home-outline","Tổng quan","/tabs/dashboard"),("calendar","calendar-outline","Lịch ăn","/tabs/calendar"),("management","restaurant-outline","Quản lý","/tabs/management"),("fitness","barbell-outline","Tập luyện","/training/today")];
         view!{
@@ -31,8 +33,11 @@ pub fn mount_tabs(
                     <Show when=move||includes_management>
                         <div class="ion-page" class:ion-page-hidden=move||selected.get()!="management" data-rust-startup="management"></div>
                     </Show>
+                    <Show when=move||includes_fitness>
+                        <div class="ion-page" class:ion-page-hidden=move||selected.get()!="fitness" data-workout-host=""></div>
+                    </Show>
                 </div>
-                <ion-tab-bar selected-tab=move||selected.get() prop:selectedTab=move||selected.get()>
+                <ion-tab-bar class:ion-hide=move||selected.get()=="fitness" selected-tab=move||selected.get() prop:selectedTab=move||selected.get()>
                     {tabs.into_iter().map(|(tab,icon,label,path)|{
                         let go=go.clone();
                         let active=move||selected.get()==tab;
@@ -68,6 +73,7 @@ impl DashboardTabs {
         self.selected.set(match tab {
             "calendar" => "calendar",
             "management" => "management",
+            "fitness" => "fitness",
             _ => "dashboard",
         });
     }

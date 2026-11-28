@@ -23,6 +23,8 @@ mod dashboard_refresh;
 mod dashboard_startup;
 mod fitness;
 #[cfg(target_arch = "wasm32")]
+mod fitness_startup;
+#[cfg(target_arch = "wasm32")]
 mod groq_request;
 mod management;
 pub mod management_startup;

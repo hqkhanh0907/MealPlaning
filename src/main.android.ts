@@ -4,6 +4,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { loadLeptosModule, type LeptosModule } from './app/core/leptos-module';
 import { standaloneCalendarEnabled } from './app/features/calendar/leptos/standalone/enabled';
 import { standaloneManagementEnabled } from './app/features/management/leptos/standalone/enabled';
+import { standaloneFitnessEnabled } from './app/features/fitness/leptos/standalone/enabled';
 import { standaloneDashboardEnabled } from './app/features/dashboard/leptos/enabled';
 import type { DashboardEntrance } from './app/features/dashboard/leptos/document';
 import type { StandaloneModule } from './app/features/dashboard/leptos/standalone-types';
@@ -65,7 +66,8 @@ async function launch(): Promise<void> {
               (location.pathname.replace(/\/$/, '') === '/tabs/calendar' &&
                 !standaloneCalendarEnabled) ||
               (location.pathname.replace(/\/$/, '') === '/tabs/management' &&
-                !standaloneManagementEnabled)
+                !standaloneManagementEnabled) ||
+              (location.pathname.startsWith('/training/') && !standaloneFitnessEnabled)
             )
               return;
             return import('./app/features/dashboard/leptos/entry').then((m) =>

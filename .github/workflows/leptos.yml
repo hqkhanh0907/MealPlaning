@@ -24,6 +24,7 @@ jobs:
       WORKOUT_START_ORACLE_REVISION: 3a62e07bf1af8caf76202d6c58814b7d7e944e39
       WORKOUT_MOVEMENT_ORACLE_REVISION: 9e08a46d2665c197c035cd9dfbd6c0500115dcde
       SYNC_CONTROLLER_ORACLE_REVISION: 367faac28f12fedbcb9a0b7ef82b18dcb87d4cfe
+      FITNESS_REPOSITORY_ORACLE_REVISION: 367faac28f12fedbcb9a0b7ef82b18dcb87d4cfe
     steps:
       - uses: actions/checkout@v4
       - name: Fetch the original Angular implementations used for comparison
@@ -32,7 +33,7 @@ jobs:
             "$MEAL_EDIT_ORACLE_REVISION" "$RECIPE_ORACLE_REVISION" \
             "$FITNESS_SESSION_ORACLE_REVISION" "$CALENDAR_HYDRATION_ORACLE_REVISION" \
             "$CALENDAR_PROPOSAL_ORACLE_REVISION" "$WORKOUT_START_ORACLE_REVISION" \
-            "$WORKOUT_MOVEMENT_ORACLE_REVISION" "$SYNC_CONTROLLER_ORACLE_REVISION"
+            "$WORKOUT_MOVEMENT_ORACLE_REVISION" "$SYNC_CONTROLLER_ORACLE_REVISION" "$FITNESS_REPOSITORY_ORACLE_REVISION"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -68,6 +69,7 @@ jobs:
           node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json"
           node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/calendar-startup.json" calendar
           node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/management-startup.json" management
+          node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/fitness-startup.json" fitness
       - name: Verify account-scoped native reads
         run: |
           cargo fmt --manifest-path crates/healthmate-capacitor/Cargo.toml --check

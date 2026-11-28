@@ -1,0 +1,47 @@
+@use 'sass:meta';
+@scope ([data-rust-startup='fitness'][data-fitness-route='/training/session']) to (app-rest-timer > *) {
+  @include meta.load-css('../../fitness.page');
+  :is([data-fit-tabs], [data-fit-entry], [data-fit-effort], [data-fit-actions], [data-fit-rows]) {
+    display: contents;
+  }
+  [data-fit-empty]:not([hidden]) + [data-fit-tabs] {
+    display: none;
+  }
+  [data-fit-active]:not([hidden]) {
+    margin-bottom: 0;
+  }
+}
+[data-rust-startup='fitness'] {
+  &:where(:not([data-fitness-route='/training/session'])) {
+    @include meta.load-css('../../fitness.page');
+  }
+  app-rest-timer {
+    @include meta.load-css('../../components/rest-timer/rest-timer');
+  }
+  app-workout-substitution {
+    @include meta.load-css('../../components/workout-substitution/workout-substitution');
+  }
+  [hidden] {
+    display: none !important;
+  }
+}
+
+[data-rust-startup='fitness'][data-fitness-keyboard] [data-fit-footer] {
+  display: none;
+}
+ion-modal[data-rust-fitness-overlay='summary'] {
+  @include meta.load-css(
+    '../../../../shared/components/workout-summary-modal/workout-summary-modal'
+  );
+}
+ion-modal[data-rust-fitness-overlay='guide'] {
+  @include meta.load-css('../../components/exercise-guide-sheet/exercise-guide-sheet');
+}
+ion-modal[data-rust-fitness-overlay='picker'] {
+  @include meta.load-css(
+    '../../../../shared/components/exercise-picker-sheet/exercise-picker-sheet'
+  );
+}
+ion-modal[data-rust-fitness-overlay] [hidden] {
+  display: none !important;
+}

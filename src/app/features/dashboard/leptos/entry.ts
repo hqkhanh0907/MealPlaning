@@ -1,5 +1,6 @@
 import { standaloneCalendarEnabled } from '../../calendar/leptos/standalone/enabled';
 import { standaloneManagementEnabled } from '../../management/leptos/standalone/enabled';
+import { standaloneFitnessEnabled } from '../../fitness/leptos/standalone/enabled';
 import type { AccountReply } from '../../../core/account/account-auth-port';
 import { openSignedInRuntime } from '../../../core/signed-in/native-runtime';
 import { openDashboardDocument, type DashboardEntrance } from './document';
@@ -33,6 +34,10 @@ export async function enterDashboard(
           import('../../management/leptos/standalone/panel').then((m) =>
             m.createManagementPanel(...args),
           )
+      : undefined,
+    standaloneFitnessEnabled
+      ? async (...args) =>
+          (await import('../../fitness/leptos/standalone/panel')).openFitnessPanel(...args)
       : undefined,
   );
 }

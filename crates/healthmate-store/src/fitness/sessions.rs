@@ -386,6 +386,16 @@ pub fn complete_session_on(
 
 pub fn cancel_session(db: &mut Connection, id: &str, now_iso: &str) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    cancel_session_in(&tx, id, Some(now_iso), || Ok(()))?;
+    tx.commit()?;
+    Ok(())
+}
+pub fn cancel_session_in(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    now_iso: Option<&str>,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<bool> {
     let status: Option<String> = tx
         .query_row(
             "SELECT status FROM workout_session WHERE id=?1",
@@ -396,18 +406,28 @@ pub fn cancel_session(db: &mut Connection, id: &str, now_iso: &str) -> Result<()
     match status.as_deref() {
         Some("completed") => return Err(invalid("Buổi tập này đã hoàn tất.")),
         Some("active") => {
+            let now_iso = now_iso.ok_or_else(|| invalid("Invalid time value"))?;
+            before_write()?;
             tx.execute(
                 "UPDATE workout_session SET status='cancelled',cancelled_at=?1 WHERE id=?2",
                 params![now_iso, id],
             )?;
         }
-        _ => (),
+        _ => return Ok(false),
     }
-    tx.commit()?;
-    Ok(())
+    Ok(true)
 }
 pub fn undo_cancel(db: &mut Connection, id: &str) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    undo_cancel_in(&tx, id, || Ok(()))?;
+    tx.commit()?;
+    Ok(())
+}
+pub fn undo_cancel_in(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<bool> {
     let cancelled: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM workout_session WHERE id=?1 AND status='cancelled')",
         [id],
@@ -422,13 +442,14 @@ pub fn undo_cancel(db: &mut Connection, id: &str) -> Result<()> {
         if other {
             return Err(invalid("Bạn đang có buổi tập khác."));
         }
+        before_write()?;
         tx.execute(
             "UPDATE workout_session SET status='active',cancelled_at=NULL WHERE id=?1",
             [id],
         )?;
+        return Ok(true);
     }
-    tx.commit()?;
-    Ok(())
+    Ok(false)
 }
 
 fn clear_next_weight(db: &Connection, exercise: &str) -> Result<()> {
@@ -437,10 +458,20 @@ fn clear_next_weight(db: &Connection, exercise: &str) -> Result<()> {
 }
 pub fn delete_set(db: &mut Connection, id: &str) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    delete_set_in(&tx, id, || Ok(()))?;
+    tx.commit()?;
+    Ok(())
+}
+pub fn delete_set_in(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<bool> {
     let row=tx.query_row("SELECT ws.workout_exercise_id,we.workout_session_id FROM workout_set ws JOIN workout_exercise we ON we.id=ws.workout_exercise_id WHERE ws.id=?1",
         [id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).optional()?;
     if let Some((exercise, session)) = row {
-        clear_next_weight(&tx, &exercise)?;
+        before_write()?;
+        clear_next_weight(tx, &exercise)?;
         tx.execute("DELETE FROM workout_set WHERE id=?1", [id])?;
         let mut query=tx.prepare("SELECT id FROM workout_set WHERE workout_exercise_id=?1 ORDER BY set_number,created_at")?;
         let ids = query
@@ -453,10 +484,10 @@ pub fn delete_set(db: &mut Connection, id: &str) -> Result<()> {
                 params![i as i64 + 1, id],
             )?;
         }
-        totals(&tx, &session)?;
+        totals(tx, &session)?;
+        return Ok(true);
     }
-    tx.commit()?;
-    Ok(())
+    Ok(false)
 }
 pub fn update_set(db: &mut Connection, id: &str, input: &SetInput, now_iso: &str) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -523,6 +554,15 @@ pub fn revise_completed_set_on(
 }
 pub fn remove_exercise(db: &mut Connection, id: &str) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    remove_exercise_in(&tx, id, || Ok(()))?;
+    tx.commit()?;
+    Ok(())
+}
+pub fn remove_exercise_in(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<bool> {
     let session: Option<String> = tx
         .query_row(
             "SELECT workout_session_id FROM workout_exercise WHERE id=?1",
@@ -531,12 +571,13 @@ pub fn remove_exercise(db: &mut Connection, id: &str) -> Result<()> {
         )
         .optional()?;
     if let Some(session) = session {
+        before_write()?;
         tx.execute("DELETE FROM workout_set WHERE workout_exercise_id=?1", [id])?;
         tx.execute("DELETE FROM workout_exercise WHERE id=?1", [id])?;
-        totals(&tx, &session)?;
+        totals(tx, &session)?;
+        return Ok(true);
     }
-    tx.commit()?;
-    Ok(())
+    Ok(false)
 }
 pub fn delete_completed_session(db: &mut Connection, id: &str) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;

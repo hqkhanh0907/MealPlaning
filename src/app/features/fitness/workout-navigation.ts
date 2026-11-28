@@ -15,9 +15,9 @@ export class WorkoutNavigation {
     });
   }
 
-  rememberOrigin(): boolean {
-    if (this.router.url.startsWith('/tabs/') && !this.router.url.startsWith('/tabs/fitness')) {
-      this.origin = this.router.url;
+  rememberOrigin(path: string = this.router.url): boolean {
+    if (path.startsWith('/tabs/') && !path.startsWith('/tabs/fitness')) {
+      this.origin = path;
     }
     return true;
   }

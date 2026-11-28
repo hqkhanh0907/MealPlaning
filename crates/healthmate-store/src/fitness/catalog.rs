@@ -18,20 +18,36 @@ struct Seed {
 const VERSION: &str = "2.0.0";
 pub fn ensure_seed_exercises(db: &mut Connection) -> Result<usize> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let current: Option<String> = tx
+    seed_exercises_in(&tx, || Ok(()))?;
+    let count = exercise_count(&tx)?;
+    tx.commit()?;
+    Ok(count)
+}
+pub fn exercise_seed_current(db: &Connection) -> Result<bool> {
+    let current: Option<String> = db
         .query_row(
             "SELECT value FROM app_config WHERE key='fitness_seed_version'",
             [],
             |r| r.get(0),
         )
         .optional()?;
-    if current.as_deref() != Some(VERSION) {
+    Ok(current.as_deref() == Some(VERSION))
+}
+fn exercise_count(db: &Connection) -> Result<usize> {
+    Ok(db.query_row("SELECT COUNT(*) FROM exercise", [], |r| r.get::<_, i64>(0))? as usize)
+}
+pub fn seed_exercises_in(
+    tx: &rusqlite::Transaction<'_>,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<bool> {
+    if !exercise_seed_current(tx)? {
         let items: Vec<Seed> = serde_json::from_str(include_str!("exercises.json"))?;
         let mut insert=tx.prepare("INSERT INTO exercise (id,name,name_vi,muscle_group,category,equipment,instructions,source)
             VALUES(?1,?2,?3,?4,?5,?6,?7,'db') ON CONFLICT(id) DO UPDATE SET name=excluded.name,name_vi=excluded.name_vi,
             muscle_group=excluded.muscle_group,category=excluded.category,equipment=excluded.equipment,instructions=excluded.instructions
             WHERE exercise.source='db' AND (exercise.name,exercise.name_vi,exercise.muscle_group,exercise.category,exercise.equipment,exercise.instructions)
             IS NOT (excluded.name,excluded.name_vi,excluded.muscle_group,excluded.category,excluded.equipment,excluded.instructions)")?;
+        before_write()?;
         for e in items {
             insert.execute(params![
                 e.id,
@@ -46,10 +62,9 @@ pub fn ensure_seed_exercises(db: &mut Connection) -> Result<usize> {
         drop(insert);
         tx.execute("INSERT INTO app_config(key,value,updated_at) VALUES('fitness_seed_version',?1,datetime('now'))
             ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",[VERSION])?;
+        return Ok(true);
     }
-    let count = tx.query_row("SELECT COUNT(*) FROM exercise", [], |r| r.get::<_, i64>(0))?;
-    tx.commit()?;
-    Ok(count as usize)
+    Ok(false)
 }
 
 pub fn list_exercises(

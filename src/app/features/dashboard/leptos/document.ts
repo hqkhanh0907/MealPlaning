@@ -8,6 +8,9 @@ import { dashboardDocument, type DashboardNavigation } from './resident';
 import type { UserProfile } from '../../../core/models/user-profile.model';
 import { App } from '@capacitor/app';
 import type { AccountReply } from '../../../core/account/account-auth-port';
+import { documentWorkoutRoute } from '../../fitness/leptos/document-route';
+import type { FitnessPanel, openFitnessPanel } from '../../fitness/leptos/standalone/panel';
+import type { FitnessModule, FitnessRoute } from '../../fitness/leptos/standalone/types';
 import {
   takeCalendarEntry,
   openCalendarEntry,
@@ -35,11 +38,13 @@ export interface DocumentServices {
   start(): void;
   handoff(): void;
   dispose(): void;
+  refreshReminders?(): Promise<void>;
 }
 type Prepare = (input: DashboardEntrance, events: DashboardEvents) => Promise<DocumentServices>;
 interface Attached {
   host: HTMLElement;
   go: DashboardNavigation;
+  reminders?: () => Promise<void>;
 }
 export async function openDashboardDocument(
   wasm: StandaloneModule,
@@ -48,6 +53,7 @@ export async function openDashboardDocument(
   prepare: Prepare,
   createCalendar?: typeof openCalendarPanel,
   createManagement?: typeof createManagementPanel,
+  createFitness?: (...args: Parameters<typeof openFitnessPanel>) => Promise<FitnessPanel>,
 ): Promise<{ visible(): void; free(): void }> {
   const actor: DashboardActor = { id: input.ownerId, generation: input.generation };
   const binding = JSON.stringify([actor.id, actor.generation]);
@@ -60,9 +66,14 @@ export async function openDashboardDocument(
   let calendar: CalendarPanel | undefined;
   let management: ManagementPanel | undefined;
   let loadingManagement: Promise<ManagementPanel> | undefined;
+  let fitness: FitnessPanel | undefined;
+  let loadingFitness: Promise<FitnessPanel> | undefined;
+  let fitnessRoute: FitnessRoute = documentWorkoutRoute(location.pathname) ?? '/training/today';
+  let fitnessOrigin = '/tabs/dashboard';
   let navigationVersion = 0;
   let mountedDashboard: HTMLElement | undefined;
   function localTab(path: string): DocumentTab | null {
+    if (createFitness && documentWorkoutRoute(path)) return 'fitness';
     switch (path.replace(/\/$/, '')) {
       case '/tabs/dashboard':
         return 'dashboard';
@@ -75,6 +86,7 @@ export async function openDashboardDocument(
     }
   }
   let activeTab: DocumentTab = localTab(location.pathname) ?? 'dashboard';
+  const activePath = (): string => (activeTab === 'fitness' ? fitnessRoute : '/tabs/' + activeTab);
   let profile = input.profile,
     connected = true;
   let runtime: DocumentServices | undefined;
@@ -90,6 +102,7 @@ export async function openDashboardDocument(
     );
   };
   const releaseStandalone = (): void => {
+    document.removeEventListener('ionBackButton', workoutHardware);
     if (back) void back.then((l) => l?.remove()).catch(() => undefined);
     back = undefined;
   };
@@ -106,13 +119,15 @@ export async function openDashboardDocument(
     calendar = undefined;
     management?.dispose();
     management = undefined;
+    fitness?.free();
+    fitness = undefined;
     state.free();
     if (dashboardDocument.resident?.binding === binding) dashboardDocument.resident = null;
   };
   const reset = (): void => {
     if (!live) return;
     for (const el of document.querySelectorAll(
-      '[data-rust-startup=dashboard],[data-rust-startup=calendar],[data-rust-startup=management]',
+      '[data-rust-startup=dashboard],[data-rust-startup=calendar],[data-rust-startup=management],[data-rust-startup=fitness]',
     ))
       el.setAttribute('hidden', '');
     queueMicrotask(() => {
@@ -125,6 +140,7 @@ export async function openDashboardDocument(
     target: string,
     entry: CalendarEntry | null,
     alreadyMoved = false,
+    replace = false,
   ): Promise<boolean> => {
     const version = ++navigationVersion;
     if (!(await current())) {
@@ -134,6 +150,20 @@ export async function openDashboardDocument(
     if (transferring || version !== navigationVersion) return false;
     const path = target.split(/[?#]/, 1)[0].replace(/\/$/, '');
     let tab = localTab(path);
+    const workout = createFitness ? documentWorkoutRoute(path) : null;
+    if (standalone && tab === 'fitness' && !fitness) {
+      try {
+        await ensureFitness();
+      } catch {
+        if (!(await current())) {
+          reset();
+          return false;
+        }
+        document.documentElement.dataset['fitnessStartupFallback'] = 'initialization';
+        tab = null;
+      }
+      if (!live || version !== navigationVersion) return false;
+    }
     if (standalone && tab === 'management' && !management) {
       try {
         await ensureManagement();
@@ -147,18 +177,32 @@ export async function openDashboardDocument(
       }
       if (!live || version !== navigationVersion) return false;
     }
-    if (standalone && (createCalendar || createManagement) && tab) {
-      if (tab === activeTab && !entry) return true;
+    if (standalone && (createCalendar || createManagement || createFitness) && tab) {
+      if (tab === activeTab && !entry && (tab !== 'fitness' || workout === fitnessRoute))
+        return true;
       const display = async (navState?: Record<string, string>): Promise<boolean> => {
         if (!frame || !(await current()) || version !== navigationVersion) return false;
+        const source = location.pathname + location.search + location.hash;
+        if (tab === 'fitness' && activeTab !== 'fitness' && !alreadyMoved) fitnessOrigin = source;
         if (!alreadyMoved) {
-          if (tab === activeTab) history.replaceState(navState ?? {}, '', target);
-          else history.pushState({ ...navState, healthmateLocalTab: true }, '', target);
+          if (replace || (tab === activeTab && tab !== 'fitness'))
+            history.replaceState(navState ?? {}, '', target);
+          else
+            history.pushState(
+              {
+                ...navState,
+                healthmateLocalTab: true,
+                ...(tab === 'fitness' ? { healthmateFitnessParent: source } : {}),
+              },
+              '',
+              target,
+            );
         }
         const requested =
           tab === 'calendar' ? (takeCalendarEntry(binding, history.state) ?? null) : null;
         if (tab !== activeTab && activeTab === 'calendar') calendar?.suspend();
         if (tab !== activeTab && activeTab === 'management') management?.detach();
+        if (tab !== activeTab && activeTab === 'fitness') fitness?.suspend();
         activeTab = tab;
         frame.select(tab);
         if (tab === 'calendar') {
@@ -166,6 +210,10 @@ export async function openDashboardDocument(
           await ensureCalendar().mount(frame.calendar, requested);
         } else if (tab === 'management') {
           if (!(await mountManagement())) return false;
+        } else if (tab === 'fitness') {
+          if (!workout || !frame.fitness || !fitness) return false;
+          fitnessRoute = workout;
+          await fitness.mount(frame.fitness, workout);
         } else {
           if (mountedDashboard !== frame.page) {
             state.attach(frame.page);
@@ -182,13 +230,14 @@ export async function openDashboardDocument(
       slot?.go ??
       (async (path, navState) => {
         transferring = true;
-        const previous = alreadyMoved ? '/tabs/' + activeTab : location.href;
+        const previous = alreadyMoved ? activePath() : location.href;
         const before = alreadyMoved ? null : history.state;
         // Ionic needs the source page in its outlet before Android Back can pop the destination.
         standalone = false;
         state.detach();
         calendar?.detach();
         management?.detach();
+        fitness?.detach();
         frame?.free();
         frame = undefined;
         mountedDashboard = undefined;
@@ -197,13 +246,19 @@ export async function openDashboardDocument(
         runtime = undefined;
         try {
           const { enterAngularRoute } = await import('./angular-navigation');
-          return await enterAngularRoute(path, navState, alreadyMoved, (notify) => {
-            notifyCalendar = notify;
-            if (mealSavedBeforeHandoff) {
-              mealSavedBeforeHandoff = false;
-              notify(binding);
-            }
-          });
+          return await enterAngularRoute(
+            path,
+            navState,
+            alreadyMoved,
+            (notify) => {
+              notifyCalendar = notify;
+              if (mealSavedBeforeHandoff) {
+                mealSavedBeforeHandoff = false;
+                notify(binding);
+              }
+            },
+            activeTab === 'fitness' ? fitnessOrigin : undefined,
+          );
         } catch {
           if (!(await current())) {
             reset();
@@ -214,7 +269,7 @@ export async function openDashboardDocument(
           runtime = await prepare({ ...input, prepared: true }, events);
           await mountCold();
           runtime.start();
-          void state.visible().catch(() => undefined);
+          if (activeTab === 'dashboard') void state.visible().catch(() => undefined);
           return false;
         } finally {
           transferring = false;
@@ -314,6 +369,81 @@ export async function openDashboardDocument(
     await panel.enter();
     return live && activeTab === 'management' && host.isConnected;
   };
+  const navigateFitness = async (target: string): Promise<boolean> => {
+    if (!(await current())) {
+      reset();
+      return false;
+    }
+    if (!standalone && slot) return slot.go(target);
+    const returning =
+      target === 'back' || (fitnessRoute === '/training/session' && target === '/training/today');
+    if (!returning) return route(target, null);
+    const path = fitnessRoute === '/training/session' ? '/training/today' : fitnessOrigin;
+    if (history.state?.healthmateFitnessParent === path && history.length > 1) {
+      const popped = new Promise<boolean>((resolve) =>
+        window.addEventListener(
+          'popstate',
+          () => {
+            resolve(location.pathname + location.search + location.hash === path);
+          },
+          { once: true },
+        ),
+      );
+      history.back();
+      return popped;
+    }
+    return route(path, null, false, true);
+  };
+  const ensureFitness = async (): Promise<FitnessPanel | undefined> => {
+    if (!createFitness) return;
+    if (!fitness) {
+      loadingFitness ??= createFitness(
+        wasm as StandaloneModule & FitnessModule,
+        {
+          ownerId: actor.id,
+          generation: actor.generation,
+          isCurrent: () => live && dashboardDocument.resident?.binding === binding,
+        },
+        profile,
+        identity,
+        navigateFitness,
+        () => {
+          if (live && activeTab === 'dashboard') void state.visible().catch(() => undefined);
+        },
+        reset,
+        async () => {
+          if (!(await current())) {
+            reset();
+            throw Error('Workout account changed.');
+          }
+          if (runtime?.refreshReminders) return runtime.refreshReminders();
+          if (slot?.reminders) return slot.reminders();
+          throw Error('Workout notifications unavailable.');
+        },
+      )
+        .then(async (panel) => {
+          if (!(await current())) {
+            panel.free();
+            reset();
+            throw Error('Workout account changed.');
+          }
+          fitness = panel;
+          return panel;
+        })
+        .finally(() => {
+          loadingFitness = undefined;
+        });
+    }
+    return fitness ?? loadingFitness;
+  };
+  function workoutHardware(event: Event): void {
+    if (!live || !standalone || transferring || activeTab !== 'fitness') return;
+    (
+      event as CustomEvent<{ register(priority: number, handler: () => void): void }>
+    ).detail.register(99, () => {
+      if (!fitness?.back()) void navigateFitness('back');
+    });
+  }
   const mountCold = async (): Promise<void> => {
     frame = mountDashboardHost(
       wasm,
@@ -322,6 +452,7 @@ export async function openDashboardDocument(
       },
       !!createCalendar,
       !!createManagement,
+      !!createFitness,
     );
     frame.select(activeTab);
     if (activeTab === 'calendar' && frame.calendar) {
@@ -330,15 +461,24 @@ export async function openDashboardDocument(
         takeCalendarEntry(binding, history.state) ?? null,
       );
     } else if (activeTab === 'management') {
-      if (!(await mountManagement())) throw Error('Management could not open.');
+      const mounted = await mountManagement();
+      if (!live || !standalone) return;
+      if (!mounted && activeTab === 'management') throw Error('Management could not open.');
+    } else if (activeTab === 'fitness') {
+      const panel = await ensureFitness();
+      if (!panel || !frame.fitness) throw Error('Fitness could not open.');
+      await panel.mount(frame.fitness, fitnessRoute);
     } else {
       state.attach(frame.page);
       mountedDashboard = frame.page;
     }
+    if (createFitness) document.addEventListener('ionBackButton', workoutHardware);
     back = App.addListener('backButton', ({ canGoBack }) => {
       if (!live || !standalone || transferring) return;
       if (activeTab === 'calendar' && calendar?.back()) return;
       if (activeTab === 'management' && management?.hasOverlay() && management.back()) return;
+      // Capacitor also dispatches a document event. Ionic handles it once, with overlays first.
+      if (activeTab === 'fitness') return;
       if (standalone && history.state?.healthmateLocalTab) return;
       if (canGoBack) history.back();
       else void App.exitApp();
@@ -387,9 +527,29 @@ export async function openDashboardDocument(
           return panel;
         }
       : undefined,
+    mountFitness: createFitness
+      ? async (host, target, go, stillWanted, reminders) => {
+          if (!(await current())) {
+            reset();
+            return null;
+          }
+          if (!stillWanted() || !host.isConnected) return null;
+          standalone = false;
+          activeTab = 'fitness';
+          fitnessRoute = target;
+          state.detach();
+          calendar?.detach();
+          slot = { host, go, reminders };
+          const panel = await ensureFitness();
+          if (!panel || !stillWanted() || !host.isConnected) return null;
+          await panel.mount(host, target);
+          return panel;
+        }
+      : undefined,
     leave: (host) => {
       if (slot?.host === host) {
         if (activeTab === 'calendar') calendar?.detach();
+        else if (activeTab === 'fitness') fitness?.detach();
         else state.detach();
         slot = undefined;
       }
@@ -399,6 +559,7 @@ export async function openDashboardDocument(
   const events: DashboardEvents = {
     day: (d) => {
       if (live) void calendar?.day(d).catch(() => undefined);
+      if (live && standalone && activeTab === 'fitness') fitness?.day(d);
       if (live && standalone && activeTab === 'dashboard') void state.day(d).catch(() => undefined);
     },
     profile: (p) => {
@@ -406,6 +567,7 @@ export async function openDashboardDocument(
         profile = p;
         state.profile(JSON.stringify(p));
         calendar?.profile(p);
+        if (standalone && activeTab === 'fitness') fitness?.profile(p);
       }
     },
     online: (v) => {
@@ -413,6 +575,7 @@ export async function openDashboardDocument(
         connected = v;
         state.online(v);
         calendar?.online(v);
+        fitness?.online(v);
       }
     },
     restored: () => {
@@ -422,6 +585,7 @@ export async function openDashboardDocument(
       if (live && standalone) {
         if (activeTab === 'calendar') calendar?.refresh();
         else if (activeTab === 'management') void management?.invalidate().catch(() => undefined);
+        else if (activeTab === 'fitness') fitness?.refresh();
         else void state.visible().catch(() => undefined);
       }
     },
@@ -430,13 +594,13 @@ export async function openDashboardDocument(
   try {
     runtime = await prepare(input, events);
     if (!(await current())) throw Error('Tài khoản đã thay đổi.');
-    const initialRoute = '/tabs/' + activeTab;
+    const initialRoute = activePath();
     if (location.pathname !== initialRoute)
       history.replaceState(history.state, '', initialRoute + location.search + location.hash);
     await mountCold();
-    runtime.start();
-    if (activeTab === 'dashboard') await state.visible();
-    if (missingSummary) {
+    runtime?.start();
+    if (standalone && activeTab === 'dashboard') await state.visible();
+    if (standalone && runtime && missingSummary) {
       runtime.handoff();
       runtime = undefined;
       throw Error('Native dashboard unavailable.');
@@ -455,12 +619,13 @@ export async function openDashboardDocument(
         firstVisibility = false;
         return;
       }
-      if (location.pathname !== '/tabs/' + activeTab) {
+      if (location.pathname !== activePath()) {
         void route(location.pathname + location.search + location.hash, null, true);
         return;
       }
       if (activeTab === 'calendar') calendar?.refresh();
       else if (activeTab === 'management') void management?.invalidate().catch(() => undefined);
+      else if (activeTab === 'fitness') fitness?.refresh();
       else void state.visible().catch(() => undefined);
     },
     free: dispose,

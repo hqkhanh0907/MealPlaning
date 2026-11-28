@@ -155,7 +155,10 @@ try {
     'utf8',
   );
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: fixture });
-  if (process.argv[5] === 'calendar') {
+  if (process.argv[5] === 'fitness') {
+    const { fitnessStartup } = await import('./fitness-startup.mjs');
+    await fitnessStartup({ cdp, ev, visible, click, textClick, wait, origin, angular, report });
+  } else if (process.argv[5] === 'calendar') {
     const { calendarStartup } = await import('./calendar-startup.mjs');
     await calendarStartup({ cdp, ev, visible, click, textClick, wait, origin, angular, report });
   } else if (process.argv[5] === 'management') {
@@ -359,11 +362,11 @@ try {
       'direct deep link remains in its shell',
     );
     report.deepLink = true;
-    for (const [selector, route] of [
-      ['[data-testid=tab-management]', '/tabs/management'],
-      ['[data-testid=tab-fitness]', '/training/today'],
-      ['ion-header ion-buttons ion-button', '/settings'],
-      ['a[href="/tabs/calendar"]', '/tabs/calendar'],
+    for (const [selector, route, screen] of [
+      ['[data-testid=tab-management]', '/tabs/management', 'app-leptos-catalog .management-shell'],
+      ['[data-testid=tab-fitness]', '/training/today', '[data-testid=workout-back]'],
+      ['ion-header ion-buttons ion-button', '/settings', '[ng-version]'],
+      ['a[href="/tabs/calendar"]', '/tabs/calendar', 'app-leptos-calendar .calendar-swipe-area'],
     ]) {
       await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
       await wait(
@@ -374,13 +377,7 @@ try {
       await wait(
         () =>
           ev(
-            'location.pathname===' +
-              JSON.stringify(route) +
-              (route === '/tabs/management'
-                ? " && !!document.querySelector('app-leptos-catalog .management-shell')"
-                : route === '/tabs/calendar'
-                  ? " && !!document.querySelector('app-leptos-calendar .calendar-swipe-area')"
-                  : " && !!document.querySelector('[ng-version]')"),
+            `location.pathname===${JSON.stringify(route)} && !!document.querySelector(${JSON.stringify(screen)})`,
           ),
         'real destination ' + route,
       );

@@ -68,8 +68,18 @@ pub fn save_finder_schedule(db: &Connection, schedule: &FinderSchedule) -> Resul
 
 pub fn ensure_preset_plans(db: &mut Connection) -> Result<Vec<Value>> {
     ensure_seed_exercises(db)?;
-    let presets: Vec<Preset> = serde_json::from_str(include_str!("preset-plans.json"))?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    seed_plans_in(&tx, || Ok(()))?;
+    let result = list_plans(&tx)?;
+    tx.commit()?;
+    Ok(result)
+}
+pub fn seed_plans_in(
+    tx: &rusqlite::Transaction<'_>,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    let presets: Vec<Preset> = serde_json::from_str(include_str!("preset-plans.json"))?;
+    before_write()?;
     for p in presets {
         tx.execute("INSERT INTO training_plan(id,name,type,frequency,is_active,description,source,updated_at)
             VALUES(?1,?2,?3,?4,0,?5,'preset',datetime('now')) ON CONFLICT(id) DO UPDATE SET
@@ -93,9 +103,7 @@ pub fn ensure_preset_plans(db: &mut Connection) -> Result<Vec<Value>> {
             }
         }
     }
-    let result = list_plans(&tx)?;
-    tx.commit()?;
-    Ok(result)
+    Ok(())
 }
 pub fn list_plans(db: &Connection) -> Result<Vec<Value>> {
     rows(

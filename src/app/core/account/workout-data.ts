@@ -1,5 +1,5 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
-import { registerPlugin } from '@capacitor/core';
+import { nativeWorkoutPort } from './native-workout-port';
 import { AccountSession, type AccountIdentity } from './account-session';
 import { accountData, type DataPort, type DataResult } from './bound-data';
 import type { WorkoutSetInput } from '../models/fitness-workout-set';
@@ -49,7 +49,7 @@ export type WorkoutCommand =
       now: string;
     };
 
-const native = registerPlugin<DataPort<WorkoutCommand>>('MealPlanWorkout');
+const native: DataPort<WorkoutCommand> = nativeWorkoutPort;
 export const WORKOUT_PORT = new InjectionToken<DataPort<WorkoutCommand>>('MealPlanWorkout', {
   providedIn: 'root',
   factory: () => ({ binding: (o) => native.binding(o), apply: (o) => native.apply(o) }),

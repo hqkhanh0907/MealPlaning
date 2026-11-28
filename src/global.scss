@@ -13,6 +13,7 @@
 @use './app/features/dashboard/leptos/standalone';
 @use './app/features/calendar/leptos/standalone/calendar';
 @use './app/features/management/leptos/standalone/management';
+@use './app/features/fitness/leptos/standalone/fitness';
 @use './app/features/onboarding/leptos/onboarding.page' with (
   $root: 'app-leptos-onboarding[data-rust-startup=onboarding]'
 );

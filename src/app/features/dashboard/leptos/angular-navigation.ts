@@ -9,8 +9,13 @@ export async function enterAngularRoute(
   state: Record<string, string> | undefined,
   historyAlreadyMoved: boolean,
   bindCalendar: (invalidate: (binding: string) => void) => void,
+  workoutOrigin?: string,
 ): Promise<boolean> {
   const app = await appBootstrap;
+  if (workoutOrigin) {
+    const { WorkoutNavigation } = await import('../../fitness/workout-navigation');
+    app.injector.get(WorkoutNavigation).rememberOrigin(workoutOrigin);
+  }
   bindCalendar((binding) => {
     if (app.injector.get(AccountSession).dataBinding() === binding)
       app.injector.get(CalendarStore).invalidationTick.update((n) => n + 1);
