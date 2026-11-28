@@ -32,6 +32,8 @@ mod settings;
 pub mod signed_in_runtime;
 mod view;
 #[cfg(target_arch = "wasm32")]
+mod workout_session;
+#[cfg(target_arch = "wasm32")]
 pub use browser::{DashboardHandle, mount_dashboard};
 
 #[cfg(not(target_arch = "wasm32"))]

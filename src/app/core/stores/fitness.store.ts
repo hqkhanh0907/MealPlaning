@@ -35,6 +35,7 @@ import { FitnessAi } from '../services/ai/fitness-ai';
 import { ReminderCoordinator } from '../services/notifications/reminder-coordinator';
 import { NetworkStore } from './network.store';
 import { ProfileStore } from './profile.store';
+import { fitnessSessionRuntime } from './fitness-session-runtime';
 
 const DEFAULT_SET_DRAFT: WorkoutSetDraft = {
   weightKg: '',
@@ -126,12 +127,13 @@ export class FitnessStore {
     try {
       localStorage.setItem(
         this.draftKey(ex.id),
-        JSON.stringify({
-          ...draft,
-          slot: this.slotId,
-          exerciseId: ex.exercise_id,
-          unit: isTimedExercise(ex.exercise_id) ? 'seconds' : 'reps',
-        }),
+        fitnessSessionRuntime()?.encodeWorkoutDraft(draft, this.slotId, ex.exercise_id) ??
+          JSON.stringify({
+            ...draft,
+            slot: this.slotId,
+            exerciseId: ex.exercise_id,
+            unit: isTimedExercise(ex.exercise_id) ? 'seconds' : 'reps',
+          }),
       );
     } catch {
       return;
@@ -140,6 +142,23 @@ export class FitnessStore {
 
   private loadDraft(ex: WorkoutExerciseDetail): WorkoutSetDraft {
     this.slotId = uuidv4();
+    const runtime = fitnessSessionRuntime();
+    if (runtime) {
+      let raw: string | null;
+      try {
+        raw = localStorage.getItem(this.draftKey(ex.id));
+      } catch {
+        raw = null;
+      }
+      const recovered = runtime.recoverWorkoutDraft(
+        ex,
+        this.lastSets().get(ex.exercise_id),
+        this.slotId,
+        raw,
+      );
+      this.slotId = recovered.slot;
+      return recovered.draft;
+    }
     const priorSet = ex.sets
       .slice()
       .reverse()
@@ -193,6 +212,15 @@ export class FitnessStore {
       this.selectedWorkoutExerciseId.set(null);
       return;
     }
+    const runtime = fitnessSessionRuntime();
+    if (runtime) {
+      const id = runtime.chooseWorkoutCursor(session.exercises, prefer ?? current, () =>
+        localStorage.getItem(this.draftKey('cursor:' + session.id)),
+      );
+      if (id !== undefined) this.selectWorkoutExercise(id);
+      else this.selectedWorkoutExerciseId.set(null);
+      return;
+    }
     let cursor = prefer ?? current;
     if (!session.exercises.some((ex) => ex.id === cursor)) {
       try {
@@ -213,7 +241,10 @@ export class FitnessStore {
 
   private draftKey(exerciseId: string): string {
     const accountId = this.account.current()?.id;
-    return DRAFT_STORAGE_PREFIX + (accountId ? accountId + ':' : '') + exerciseId;
+    return (
+      fitnessSessionRuntime()?.workoutDraftKey(accountId, exerciseId) ??
+      DRAFT_STORAGE_PREFIX + (accountId ? accountId + ':' : '') + exerciseId
+    );
   }
 
   skipRest(): void {
@@ -234,12 +265,17 @@ export class FitnessStore {
     return this.activeSession()?.exercises.find((exercise) => exercise.id === id) ?? null;
   });
 
-  readonly selectedExerciseLastLoggedSet = computed(() =>
-    this.selectedWorkoutExercise()
-      ?.sets.slice()
-      .reverse()
-      .find((set) => isLoggedSet(set) && !set.legacy_unit_unknown),
-  );
+  readonly selectedExerciseLastLoggedSet = computed(() => {
+    const sets = this.selectedWorkoutExercise()?.sets;
+    if (!sets) return undefined;
+    const runtime = fitnessSessionRuntime();
+    return runtime
+      ? runtime.lastUsableWorkoutSet(sets)
+      : sets
+          .slice()
+          .reverse()
+          .find((set) => isLoggedSet(set) && !set.legacy_unit_unknown);
+  });
 
   readonly currentWeekVolumeLabel = computed(() => {
     const value = this.progress()?.currentWeekVolume ?? 0;
@@ -635,7 +671,9 @@ export class FitnessStore {
       return;
     }
 
-    const draft = parseDraft(this.setDraft(), exercise.exercise_id);
+    const draft =
+      fitnessSessionRuntime()?.prepareWorkoutLog(exercise.exercise_id, this.setDraft()) ??
+      parseDraft(this.setDraft(), exercise.exercise_id);
     if (draft.ok === false) {
       this.errorMessage.set(draft.message);
       return;
@@ -685,9 +723,15 @@ export class FitnessStore {
     }
 
     const draftSnapshot = this.setDraft();
-    const plannedWeightKg =
-      (Number.parseFloat(draftSnapshot.weightKg) || 0) * loadFactor(exercise.exercise_id);
-    const plannedReps = Number.parseInt(draftSnapshot.reps, 10) || 0;
+    const hints = fitnessSessionRuntime()?.prepareWorkoutSkip(
+      exercise.exercise_id,
+      draftSnapshot,
+    ) ?? {
+      weightKg: (Number.parseFloat(draftSnapshot.weightKg) || 0) * loadFactor(exercise.exercise_id),
+      reps: isTimedExercise(exercise.exercise_id)
+        ? 0
+        : Number.parseInt(draftSnapshot.reps, 10) || 0,
+    };
 
     this.savingSet.set(true);
     this.errorMessage.set(null);
@@ -695,8 +739,8 @@ export class FitnessStore {
       this.writeDraft(draftSnapshot);
       const { session: refreshedSession } = await this.workoutRepo.skipSet(
         exercise.id,
-        plannedWeightKg,
-        isTimedExercise(exercise.exercise_id) ? 0 : plannedReps,
+        hints.weightKg,
+        hints.reps,
         this.slotId,
       );
       this.activeSession.set(refreshedSession);
@@ -846,13 +890,16 @@ export class FitnessStore {
       this.errorMessage.set('Chưa có hiệp nào để lặp lại.');
       return;
     }
-    this.setDraft.set({
-      weightKg: String(lastSet.weight_kg / loadFactor(this.selectedWorkoutExercise()!.exercise_id)),
-      reps: String(lastSet.duration_seconds ?? lastSet.reps),
-      restSeconds: String(lastSet.rest_seconds ?? 90),
-      effort: lastSet.effort,
-      notes: '',
-    });
+    const exerciseId = this.selectedWorkoutExercise()!.exercise_id;
+    this.setDraft.set(
+      fitnessSessionRuntime()?.repeatWorkoutDraft(exerciseId, lastSet) ?? {
+        weightKg: String(lastSet.weight_kg / loadFactor(exerciseId)),
+        reps: String(lastSet.duration_seconds ?? lastSet.reps),
+        restSeconds: String(lastSet.rest_seconds ?? 90),
+        effort: lastSet.effort,
+        notes: '',
+      },
+    );
     await this.logSet();
   }
 

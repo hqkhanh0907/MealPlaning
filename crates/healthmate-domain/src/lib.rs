@@ -8,6 +8,7 @@ pub mod profile;
 pub mod progress;
 pub mod recommendation;
 pub mod reminders;
+pub mod workout_session;
 
 fn js_round(value: f64) -> f64 {
     let floor = value.floor();
