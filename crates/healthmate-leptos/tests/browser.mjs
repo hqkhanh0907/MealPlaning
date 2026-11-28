@@ -400,5 +400,5 @@ try {
   await browserExit;
   server.closeAllConnections();
   server.close();
-  await rm(profile, { recursive: true, force: true });
+  await rm(profile, { recursive: true, force: true, maxRetries: 6, retryDelay: 150 });
 }

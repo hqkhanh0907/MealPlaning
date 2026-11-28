@@ -1,5 +1,7 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
+import { By } from '@angular/platform-browser';
+import { IonModal } from '@ionic/angular/standalone';
 import { provideRouter } from '@angular/router';
 import { Database } from '../../../core/services/database/database';
 import {
@@ -9,6 +11,7 @@ import {
 import { WorkoutRepository } from '../../../core/repositories/workout.repository';
 import { FitnessStore } from '../../../core/stores/fitness.store';
 import { WorkoutNavigation } from '../workout-navigation';
+import { ExerciseGuideSheet } from '../components/exercise-guide-sheet/exercise-guide-sheet';
 import LeptosWorkoutToday from './today.page';
 import LeptosWorkoutSession from './session.page';
 import LeptosWorkoutHistory from './history.page';
@@ -211,8 +214,20 @@ describe('Fitness Leptos, actual SQLite workout records', () => {
     const first = element(library, '.eps-row');
     expect(first.dataset['exerciseId']).toBeTruthy();
     first.click();
+    library.detectChanges();
+    const guide = library.debugElement.query(By.directive(ExerciseGuideSheet));
+    expect(guide).toBeTruthy();
+    const modal = guide.query(By.directive(IonModal)).nativeElement as HTMLIonModalElement;
+    try {
+      await modal.present();
+      expect(modal.querySelector('.guide')?.getAttribute('data-guide-id')).toBe(
+        first.dataset['exerciseId']!,
+      );
+    } finally {
+      await modal.dismiss();
+    }
     await render(library);
-    expect(library.nativeElement.querySelector('app-exercise-guide-sheet')).toBeTruthy();
+    expect(library.nativeElement.querySelector('app-exercise-guide-sheet')).toBeNull();
     library.destroy();
     const plan = f.plans()[0];
     await f.activatePlan(plan.id);

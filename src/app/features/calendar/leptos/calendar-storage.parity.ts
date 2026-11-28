@@ -125,6 +125,9 @@ async function scenario(component: typeof CalendarPage | typeof LeptosCalendarPa
   try {
     fixture.detectChanges();
     const modal = root.querySelector<HTMLElement>('ion-modal')!;
+    const presented = new Promise<void>((resolve) =>
+      modal.addEventListener('ionModalDidPresent', () => resolve(), { once: true }),
+    );
     await click('.empty-day__btn--primary');
     await readiness(
       fixture,
@@ -133,14 +136,21 @@ async function scenario(component: typeof CalendarPage | typeof LeptosCalendarPa
     );
     const pickerDish = () => modal.querySelector<HTMLButtonElement>('.logging-modal__dish');
     await readiness(fixture, () => !!pickerDish(), 'visible Ionic dish picker');
+    await presented;
     modal.querySelector<HTMLButtonElement>('[aria-label="Tăng khẩu phần"]')!.click();
     await readiness(
       fixture,
       () => modal.querySelector('.logging-modal__stepper output')?.textContent?.trim() === '1.5',
       '1.5 servings',
     );
+    const dismissed = new Promise<void>((resolve) =>
+      modal.addEventListener('ionModalDidDismiss', () => resolve(), { once: true }),
+    );
     (pickerDish() as HTMLButtonElement).click();
     await hasRow('breakfast', 0);
+    await readiness(fixture, () => !page.loggingModalOpen(), 'completed dish selection');
+    fixture.detectChanges();
+    await dismissed;
     results.push(await read());
     await click('.meal-slot__action', 'Ghi đã ăn');
     await click('app-confirm-eat-modal .dialog-btn-primary');
