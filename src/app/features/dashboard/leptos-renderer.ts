@@ -28,9 +28,8 @@ export interface DashboardHandle {
 
 interface Renderer {
   default(): Promise<unknown>;
-  mountDashboard(
-    body: HTMLElement,
-    footer: HTMLElement,
+  mountDashboardPage(
+    root: HTMLElement,
     json: string,
     dispatch: (action: DashboardAction) => void,
   ): DashboardHandle;

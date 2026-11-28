@@ -12,7 +12,7 @@ use web_sys::HtmlElement;
 pub struct DashboardHandle {
     alive: Rc<Cell<bool>>,
     state: Option<RwSignal<Dashboard>>,
-    targets: Option<(HtmlElement, HtmlElement)>,
+    root: Option<HtmlElement>,
     mounts: Option<Box<dyn FnOnce()>>,
     owner: Option<Owner>,
 }
@@ -27,6 +27,51 @@ pub fn mount_dashboard(
     json: &str,
     dispatch: js_sys::Function,
 ) -> Result<DashboardHandle, JsValue> {
+    mount_screen(body_root.clone(), json, dispatch, move |screen| {
+        let page = mount_to(body_root, move || body(screen));
+        let footer = mount_to(footer_root, move || photo::footer(screen));
+        Box::new(move || drop((page, footer)))
+    })
+}
+
+#[wasm_bindgen(js_name = mountDashboardPage)]
+pub fn mount_dashboard_page(
+    root: HtmlElement,
+    json: &str,
+    dispatch: js_sys::Function,
+) -> Result<DashboardHandle, JsValue> {
+    mount_screen(root.clone(), json, dispatch, move |screen| {
+        let page = mount_to(root, move || {
+            view! {
+                <ion-header class="apple-nav-bar">
+                    <ion-toolbar>
+                        <ion-title>"Tổng quan"</ion-title>
+                        <ion-buttons slot="end">
+                            <ion-button aria-label="Cài đặt" on:click=move |_| screen.action(
+                                crate::model::Action::Navigate {route:"/settings".into()}
+                            )>
+                                <ion-icon slot="icon-only" name="settings-outline"></ion-icon>
+                            </ion-button>
+                        </ion-buttons>
+                    </ion-toolbar>
+                </ion-header>
+                <ion-content class="dashboard-page"><div>{body(screen)}</div></ion-content>
+                <ion-footer class="ion-no-border" style:display=move ||
+                    if screen.read(|d| d.photo_draft.is_some()) { "" } else { "none" }>
+                    <div>{photo::footer(screen)}</div>
+                </ion-footer>
+            }
+        });
+        Box::new(move || drop(page))
+    })
+}
+
+fn mount_screen(
+    root: HtmlElement,
+    json: &str,
+    dispatch: js_sys::Function,
+    mount: impl FnOnce(Screen) -> Box<dyn FnOnce()>,
+) -> Result<DashboardHandle, JsValue> {
     let data = parse(json)?;
     let owner = Owner::new();
     let screen = owner.with(|| Screen {
@@ -38,13 +83,12 @@ pub fn mount_dashboard(
             dispatch.call1(&JsValue::UNDEFINED, &object).unwrap_throw();
         }),
     });
-    let page = mount_to(body_root.clone(), move || body(screen));
-    let footer = mount_to(footer_root.clone(), move || photo::footer(screen));
+    let mounts = mount(screen);
     Ok(DashboardHandle {
         alive: Rc::new(Cell::new(true)),
         state: Some(screen.data),
-        targets: Some((body_root, footer_root)),
-        mounts: Some(Box::new(move || drop((page, footer)))),
+        root: Some(root),
+        mounts: Some(mounts),
         owner: Some(owner),
     })
 }
@@ -62,7 +106,7 @@ impl DashboardHandle {
     }
     #[wasm_bindgen(js_name=focusResult)]
     pub fn focus_result(&self, kind: &str) {
-        let Some((root, _)) = &self.targets else {
+        let Some(root) = &self.root else {
             return;
         };
         let selector = match kind {
@@ -95,7 +139,7 @@ impl DashboardHandle {
             drop_mounts();
         }
         self.state = None;
-        self.targets = None;
+        self.root = None;
         if let Some(owner) = self.owner.take() {
             owner.cleanup();
         }

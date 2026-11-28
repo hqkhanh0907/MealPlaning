@@ -11,20 +11,9 @@ import {
   Injector,
   LOCALE_ID,
   signal,
-  viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import { defineCustomElement as defineCheckbox } from '@ionic/core/components/ion-checkbox';
-import {
-  IonButton,
-  IonButtons,
-  IonContent,
-  IonFooter,
-  IonHeader,
-  IonIcon,
-  IonTitle,
-  IonToolbar,
-} from '@ionic/angular/standalone';
+import { defineDashboardElements } from './leptos-elements';
 import { addIcons } from 'ionicons';
 import { cloudOfflineOutline } from 'ionicons/icons';
 import { NetworkStore } from '../../core/stores/network.store';
@@ -42,21 +31,10 @@ import {
   styleUrl: './leptos-dashboard.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [
-    DashboardPage,
-    IonButton,
-    IonButtons,
-    IonContent,
-    IonFooter,
-    IonHeader,
-    IonIcon,
-    IonTitle,
-    IonToolbar,
-  ],
+  imports: [DashboardPage],
 })
 export default class LeptosDashboardPage extends DashboardPage {
-  private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
-  private readonly footer = viewChild.required<ElementRef<HTMLElement>>('footer');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly renderer = signal<DashboardHandle | null>(null);
   protected readonly useLegacyView = signal(false);
   private readonly renderInjector = inject(Injector);
@@ -112,17 +90,14 @@ export default class LeptosDashboardPage extends DashboardPage {
   constructor() {
     super();
     addIcons({ cloudOfflineOutline });
-    defineCheckbox();
+    defineDashboardElements();
     afterNextRender(async () => {
       try {
         const module = await loadDashboardRenderer();
         if (this.destroyRef.destroyed) return;
         this.renderer.set(
-          module.mountDashboard(
-            this.body().nativeElement,
-            this.footer().nativeElement,
-            this.viewJson(),
-            (event) => this.dispatch(event),
+          module.mountDashboardPage(this.host.nativeElement, this.viewJson(), (event) =>
+            this.dispatch(event),
           ),
         );
       } catch {

@@ -74,6 +74,13 @@ function screen(root: HTMLElement) {
   const clean = (text: string | null) => text?.replace(/\s+/g, ' ').trim() ?? '';
   const all = (selector: string) => Array.from(root.querySelectorAll<HTMLElement>(selector));
   return {
+    frame: {
+      title: clean(root.querySelector('ion-header ion-title')?.textContent ?? ''),
+      settings: root
+        .querySelector('ion-header ion-buttons[slot="end"] ion-button')
+        ?.getAttribute('aria-label'),
+      footerDisplay: root.querySelector<HTMLElement>('ion-footer')?.style.display ?? 'none',
+    },
     headings: all('h1,h2').map((item) => [item.id, clean(item.textContent)]),
     links: all('ion-content a').map((item) => [
       item.getAttribute('href'),
@@ -114,6 +121,10 @@ function screen(root: HTMLElement) {
 }
 
 describe('Angular and Leptos dashboard parity', () => {
+  it('exports a full dashboard page mount for a host without Angular templates', async () => {
+    const module = await loadDashboardRenderer();
+    expect('mountDashboardPage' in module).toBeTrue();
+  });
   it('renders and edits the same live data in both implementations', async () => {
     await loadDashboardRenderer();
     const data = fixtureData();

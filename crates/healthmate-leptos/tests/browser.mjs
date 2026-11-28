@@ -77,7 +77,11 @@ async function exercise(metricsExamples) {
   const settle = () =>
     new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const base = await (await fetch('/fixture/base.json')).json();
-  const { default: init, mountDashboard } = await import('/pkg/healthmate_dashboard.js');
+  const {
+    default: init,
+    mountDashboard,
+    mountDashboardPage,
+  } = await import('/pkg/healthmate_dashboard.js');
   await init();
   const body = document.querySelector('#body'),
     footer = document.querySelector('#footer'),
@@ -329,6 +333,32 @@ async function exercise(metricsExamples) {
     body.children.length === 0 && footer.children.length === 0,
     'free detaches both mounts without explicit dispose',
   );
+  const parent = document.createElement('div');
+  document.body.append(parent);
+  const frame = mountDashboardPage(parent, JSON.stringify(base), (action) => actions.push(action));
+  const elements = [...parent.children].map((element) => element.localName);
+  check(
+    eq(elements, ['ion-header', 'ion-content', 'ion-footer']),
+    'page mounts three Ionic siblings',
+  );
+  const settings = parent.querySelector(
+    'ion-header ion-buttons[slot="end"] ion-button[aria-label="Cài đặt"]',
+  );
+  settings.click();
+  check(eq(actions.pop(), { type: 'navigate', route: '/settings' }), 'header opens Settings');
+  const bar = parent.querySelector('ion-footer');
+  check(bar.style.display === 'none', 'empty photo footer is hidden');
+  frame.update(JSON.stringify(state));
+  await settle();
+  check(
+    parent.querySelector('ion-footer') === bar &&
+      bar.style.display !== 'none' &&
+      !!bar.querySelector('ion-button'),
+    'draft shows the same footer',
+  );
+  frame.free();
+  check(parent.children.length === 0, 'free removes the entire dashboard frame');
+  parent.remove();
   return checks;
 }
 try {
