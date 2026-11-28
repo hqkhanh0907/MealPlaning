@@ -73,6 +73,23 @@ fn insights_precedence_permissions_and_safe_text() {
     assert!(a.contains("Ghi món thủ công"));
     assert!(a.contains("Lỗi ảnh thử"));
 }
+
+#[test]
+fn restored_photos_require_a_visible_user_action_before_analysis() {
+    let mut d = fixture();
+    assert!(!output(d.clone()).0.contains("photo-recovery-title"));
+    d["photoRecovery"] = json!([
+       {"captureId":"waiting","mealType":"snack","dateLabel":"23/11/2026","ready":false,"requiresConfirmation":false},
+       {"captureId":"returned","mealType":"lunch","dateLabel":"24/11/2026","ready":true,"requiresConfirmation":true}
+    ]);
+    let page = output(d).0;
+    assert!(page.contains("Đang chờ kết quả"));
+    assert!(!page.contains("data-photo-resume=\"waiting\""));
+    assert!(page.contains("data-photo-resume=\"returned\""));
+    assert!(page.contains("data-photo-discard=\"waiting\""));
+    assert!(page.contains("Xác nhận và gửi tới Groq"));
+    assert!(page.contains("Bữa trưa · 24/11/2026"));
+}
 #[test]
 fn captured_review_validates_each_item_and_keeps_footer_separate() {
     let mut v = fixture();

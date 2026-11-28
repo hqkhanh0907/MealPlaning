@@ -14,6 +14,7 @@ pub mod catalog_read;
 mod database_jni;
 #[cfg(target_os = "android")]
 mod groq;
+pub mod photo_capture;
 pub mod profile_data;
 pub mod seed_data;
 pub mod snapshot_merge;

@@ -10,6 +10,49 @@
 </ion-header>
 
 <ion-content class="dashboard-page">
+  @if (dashboard.photoRecovery().length) {
+    <section
+      class="dashboard-card photo-card"
+      data-testid="photo-recovery"
+      aria-labelledby="photo-recovery-title"
+    >
+      <h2 id="photo-recovery-title">Ảnh bữa ăn chưa lưu</h2>
+      <ul class="photo-card__list">
+        @for (item of dashboard.photoRecovery(); track item.captureId) {
+          <li>
+            <strong [id]="'pending-photo-' + item.captureId"
+              >{{ mealLabels[item.mealType] }} · {{ item.date | date: 'dd/MM/yyyy' }}</strong
+            >
+            @if (item.state === 'waiting') {
+              <p role="status">Đang chờ kết quả từ máy ảnh hoặc thư viện.</p>
+            } @else {
+              @if (item.requiresConfirmation) {
+                <p>Ảnh này thuộc lần đăng nhập trước của bạn.</p>
+              }
+              <ion-button
+                [attr.data-photo-resume]="item.captureId"
+                [attr.aria-describedby]="'pending-photo-' + item.captureId"
+                [disabled]="!!ai.photoIssue()"
+                (click)="resumePhoto(item.captureId)"
+              >
+                {{ item.requiresConfirmation ? 'Xác nhận và gửi tới Groq' : 'Gửi ảnh tới Groq' }}
+              </ion-button>
+            }
+            <ion-button
+              fill="clear"
+              [attr.data-photo-discard]="item.captureId"
+              [attr.aria-describedby]="'pending-photo-' + item.captureId"
+              (click)="discardPendingPhoto(item.captureId)"
+              >Bỏ ảnh</ion-button
+            >
+          </li>
+        }
+      </ul>
+      @if (recoveryError()) {
+        <p class="photo-card__error" role="alert">{{ recoveryError() }}</p>
+      }
+    </section>
+  }
   @if (dashboard.loading()) {
     <p class="dashboard-loading" role="status">Đang cập nhật số liệu…</p>
   } @else if (dashboard.refreshFailed()) {

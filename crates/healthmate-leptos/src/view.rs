@@ -367,6 +367,7 @@ fn quick_actions(s: Screen) -> impl IntoView {
 }
 pub(crate) fn body(s: Screen) -> impl IntoView {
     view! {
+        {photo::recovery(s)}
         <Show
             when=move || s.read(|d| !d.loading)
             fallback=|| {

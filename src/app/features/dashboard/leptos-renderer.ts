@@ -15,6 +15,7 @@ export type DashboardAction =
   | { type: 'openPendingMeal'; target: PendingMealTarget }
   | { type: 'navigate'; route: string }
   | { type: 'selectPhotoMeal'; value: string }
+  | { type: 'resumePhoto' | 'discardPendingPhoto'; captureId: string }
   | { type: 'setPhotoIncluded'; index: number; checked: boolean }
   | { type: 'setPhotoName'; index: number; value: string }
   | { type: 'setPhotoGrams'; index: number; value: number | null };

@@ -1,8 +1,9 @@
 use crate::{Error, Result, calendar, management, meals};
 use healthmate_domain::nutrition::{NutritionTotals, portion_nutrition, valid_photo_grams};
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -20,6 +21,11 @@ pub struct PhotoPortion {
     pub grams: f64,
 }
 
+pub fn review_fingerprint(date: &str, meal: &str, portions: &[PhotoPortion]) -> Result<String> {
+    let bytes = serde_json::to_vec(&(date, meal, portions))?;
+    Ok(format!("{:x}", Sha256::digest(bytes)))
+}
+
 pub fn log(
     db: &mut Connection,
     capture_id: &str,
@@ -27,6 +33,25 @@ pub fn log(
     meal: &str,
     portions: &[PhotoPortion],
 ) -> Result<()> {
+    validate(capture_id, portions)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    write_meal(&tx, capture_id, date, meal, portions)?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn log_in_transaction(
+    tx: &Transaction<'_>,
+    capture_id: &str,
+    date: &str,
+    meal: &str,
+    portions: &[PhotoPortion],
+) -> Result<()> {
+    validate(capture_id, portions)?;
+    write_meal(tx, capture_id, date, meal, portions)
+}
+
+fn validate(capture_id: &str, portions: &[PhotoPortion]) -> Result<()> {
     if capture_id.is_empty()
         || portions.is_empty()
         || portions.iter().any(|p| {
@@ -39,7 +64,16 @@ pub fn log(
             "Khẩu phần trong ảnh không hợp lệ.".into(),
         ));
     }
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    Ok(())
+}
+
+fn write_meal(
+    tx: &Transaction<'_>,
+    capture_id: &str,
+    date: &str,
+    meal: &str,
+    portions: &[PhotoPortion],
+) -> Result<()> {
     let saved: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM dish WHERE id=?1)",
         [capture_id],
@@ -62,7 +96,7 @@ pub fn log(
     for (idx, p) in portions.iter().enumerate() {
         let n = portion_nutrition(p.item.nutrition, p.item.estimated_grams, 100.);
         let id = management::save_ingredient(
-            &tx,
+            tx,
             None,
             &json!({"name":p.item.name,"category":"Khác","source":"ai","calories":n.calories,
             "protein":n.protein,"carbs":n.carbs,"fat":n.fat,"fiber":n.fiber}),
@@ -70,9 +104,8 @@ pub fn log(
         tx.execute("INSERT INTO dish_ingredient(id,dish_id,ingredient_id,gram_weight,sort_order) VALUES(?1,?2,?3,?4,?5)",
             params![Uuid::new_v4().to_string(),capture_id,id,p.grams,idx as i64])?;
     }
-    let slot = meals::slot(&tx, date, meal)?;
-    let entry = calendar::append(&tx, &slot, capture_id, 1.)?;
-    meals::snapshot(&tx, &entry, 1.)?;
-    tx.commit()?;
+    let slot = meals::slot(tx, date, meal)?;
+    let entry = calendar::append(tx, &slot, capture_id, 1.)?;
+    meals::snapshot(tx, &entry, 1.)?;
     Ok(())
 }

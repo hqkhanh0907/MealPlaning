@@ -1,11 +1,19 @@
 import { percentOfNutritionTarget, ZERO_TOTALS, type NutritionTotals } from '../models/nutrition';
 import { addCalendarDays, localIsoDate, parseLocalDate } from '../utils/local-date';
-import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import {
+  computed,
+  effect,
+  inject,
+  Injectable,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { AccountSession } from '../account/account-session';
 import { readAccountDashboard } from '../account/dashboard-read';
 import { v4 as uuid } from 'uuid';
-import type { MealType } from '../models/meal-plan.types';
+import { MEAL_LABELS, type MealType } from '../models/meal-plan.types';
 import { validPhotoGrams, validPhotoName, type PhotoMealReviewPortion } from '../models/photo-meal';
 import { PhotoMealRepository } from '../repositories/photo-meal.repository';
 import { CalendarStore, type PendingMealTarget } from './calendar.store';
@@ -17,7 +25,11 @@ import { UserProfileRepository } from '../repositories/user-profile.repository';
 import { DayPlanRepository } from '../repositories/day-plan.repository';
 import { WorkoutRepository } from '../repositories/workout.repository';
 import { workoutNumber, type FitnessProgressSummary } from '../models/fitness.types';
-import { CameraCapture } from '../services/camera/camera-capture';
+import {
+  CameraCapture,
+  type CapturedImage,
+  type PendingPhoto,
+} from '../services/camera/camera-capture';
 import { FoodImageAi, type FoodImageAnalysisResult } from '../services/ai/food-image-ai';
 import { InsightAi, type DailyInsight, type DailyInsightAiInput } from '../services/ai/insight-ai';
 import { NutritionQuery, type DayTotals } from '../services/nutrition/nutrition-query';
@@ -64,6 +76,7 @@ const CALORIE_STREAK_MIN_PCT = 80;
 const CALORIE_STREAK_MAX_PCT = 120;
 
 interface MealPhotoDraft {
+  nativeOwnerId?: string;
   captureId: string;
   date: string;
   mealType: MealType;
@@ -124,9 +137,25 @@ export class DashboardStore {
   private insightRequest = 0;
   private readonly savedInsight = signal<{ key: string; value: DailyInsight } | null>(null);
   readonly dailyAiLoading = signal(false);
-  readonly photoDraft = signal<MealPhotoDraft | null>(null);
-  readonly foodImageLoading = signal(false);
-  readonly photoSaving = signal(false);
+  private readonly photoOwner = computed(
+    () => {
+      const id = this.nativeSession?.current()?.id;
+      const binding = this.nativeSession?.dataBinding();
+      return id && binding ? { id, binding } : null;
+    },
+    { equal: (old, next) => old?.id === next?.id && old?.binding === next?.binding },
+  );
+  private photoOwned<T>(initial: T) {
+    return linkedSignal({ source: this.photoOwner, computation: () => initial });
+  }
+  readonly photoDraft = this.photoOwned<MealPhotoDraft | null>(null);
+  readonly foodImageLoading = this.photoOwned(false);
+  readonly photoSaving = this.photoOwned(false);
+  private readonly pendingPhotos = this.photoOwned<readonly PendingPhoto[]>([]);
+  private metadataRequest = 0;
+  readonly photoRecovery = computed(() =>
+    this.foodImageLoading() || this.photoDraft() ? [] : this.pendingPhotos(),
+  );
   private readonly includedPhotoPortions = computed(
     () => this.photoDraft()?.portions.filter(({ included }) => included) ?? [],
   );
@@ -281,6 +310,14 @@ export class DashboardStore {
   });
 
   constructor() {
+    if (this.nativeSession && this.cameraCapture.nativeRecovery)
+      effect(() => {
+        this.photoOwner();
+        this.cameraCapture.restoreVersion();
+        untracked(() => {
+          void this.refreshPendingPhotos();
+        });
+      });
     effect(() => {
       this.nativeSession?.current();
       this.calendarStore.invalidationTick();
@@ -377,33 +414,157 @@ export class DashboardStore {
     }
   }
 
-  async analyzeMealPhoto(): Promise<FoodImageAnalysisResult> {
+  async refreshPendingPhotos(): Promise<void> {
+    const request = ++this.metadataRequest,
+      owner = this.photoOwner();
+    if (!owner || !this.cameraCapture.nativeRecovery) return;
+    try {
+      const items = await this.cameraCapture.pending(owner.id);
+      if (
+        request === this.metadataRequest &&
+        this.photoOwner() === owner &&
+        items.every((i) => i.ownerId === owner.id)
+      )
+        this.pendingPhotos.set(items);
+    } catch {
+      // A reload or another restored result can retry a temporarily unavailable native ledger.
+    }
+  }
+
+  private assertPhotoOwner(owner: { id: string; binding: string } | null): void {
+    if (owner !== this.photoOwner()) throw Error('Tài khoản ảnh đã thay đổi.');
+  }
+
+  private startPhotoAnalysis(): void {
     if (!this.networkStore.online()) {
       throw new Error('DashboardStore: food image analysis requires network connection.');
     }
     if (this.foodImageLoading() || this.photoDraft()) {
       throw new Error('Một ảnh món ăn đang chờ xác nhận.');
     }
-    const now = new Date();
     this.foodImageLoading.set(true);
+  }
+
+  private async reviewImage(
+    owner: { id: string; binding: string } | null,
+    image: CapturedImage,
+    captureId: string,
+    date: string,
+    mealType: MealType,
+    context: string,
+  ): Promise<FoodImageAnalysisResult> {
+    this.assertPhotoOwner(owner);
+    const analysis = await this.foodImageAi.analyzeMealPhoto(image, context);
+    this.assertPhotoOwner(owner);
+    this.photoDraft.set({
+      captureId,
+      date,
+      mealType,
+      analysis,
+      ...(owner && this.cameraCapture.nativeRecovery ? { nativeOwnerId: owner.id } : {}),
+      portions: analysis.items.map((item) => ({
+        item,
+        grams: item.estimatedGrams,
+        included: true,
+      })),
+    });
+    return analysis;
+  }
+
+  async analyzeMealPhoto(): Promise<FoodImageAnalysisResult> {
+    const owner = this.photoOwner();
+    if (this.nativeSession && !owner) throw Error('Đăng nhập để chụp ảnh bữa ăn.');
+    this.startPhotoAnalysis();
+    const now = new Date(),
+      date = localIsoDate(now),
+      hour = now.getHours();
+    const mealType = hour < 10 ? 'breakfast' : hour < 15 ? 'lunch' : 'dinner';
     try {
+      if (owner && this.cameraCapture.nativeRecovery) {
+        const photo = await this.cameraCapture.captureForMeal({
+          ownerId: owner.id,
+          date,
+          mealType,
+        });
+        this.assertPhotoOwner(owner);
+        if (
+          photo.ownerId !== owner.id ||
+          photo.date !== date ||
+          photo.mealType !== mealType ||
+          photo.state !== 'ready' ||
+          photo.requiresConfirmation
+        ) {
+          throw Error('Cần xác nhận lại ảnh bữa ăn.');
+        }
+        return await this.reviewImage(
+          owner,
+          photo.image,
+          photo.captureId,
+          date,
+          mealType,
+          'bữa ăn hôm nay',
+        );
+      }
       const image = await this.cameraCapture.captureMealPhoto();
-      const analysis = await this.foodImageAi.analyzeMealPhoto(image, 'bữa ăn hôm nay');
-      const hour = now.getHours();
-      this.photoDraft.set({
-        captureId: uuid(),
-        date: localIsoDate(now),
-        mealType: hour < 10 ? 'breakfast' : hour < 15 ? 'lunch' : 'dinner',
-        analysis,
-        portions: analysis.items.map((item) => ({
-          item,
-          grams: item.estimatedGrams,
-          included: true,
-        })),
-      });
-      return analysis;
+      return await this.reviewImage(owner, image, uuid(), date, mealType, 'bữa ăn hôm nay');
+    } catch (error) {
+      this.assertPhotoOwner(owner);
+      throw error;
     } finally {
-      this.foodImageLoading.set(false);
+      if (owner === this.photoOwner()) {
+        this.foodImageLoading.set(false);
+        void this.refreshPendingPhotos();
+      }
+    }
+  }
+
+  async resumePhoto(id: string): Promise<boolean> {
+    const owner = this.photoOwner(),
+      item = this.photoRecovery().find((i) => i.captureId === id);
+    if (!owner || !item || item.ownerId !== owner.id || item.state !== 'ready') return false;
+    this.startPhotoAnalysis();
+    try {
+      const photo = await this.cameraCapture.read(owner.id, id, item.requiresConfirmation);
+      this.assertPhotoOwner(owner);
+      if (
+        photo.ownerId !== owner.id ||
+        photo.captureId !== id ||
+        photo.date !== item.date ||
+        photo.mealType !== item.mealType ||
+        photo.state !== 'ready'
+      )
+        throw Error('Thông tin ảnh đã thay đổi.');
+      await this.reviewImage(
+        owner,
+        photo.image,
+        id,
+        item.date,
+        item.mealType,
+        MEAL_LABELS[item.mealType] + ' ngày ' + item.date,
+      );
+      return true;
+    } catch (error) {
+      this.assertPhotoOwner(owner);
+      throw error;
+    } finally {
+      if (owner === this.photoOwner()) {
+        this.foodImageLoading.set(false);
+        void this.refreshPendingPhotos();
+      }
+    }
+  }
+
+  async discardPendingPhoto(id: string): Promise<void> {
+    const owner = this.photoOwner();
+    if (
+      !owner ||
+      !this.photoRecovery().some((item) => item.captureId === id && item.ownerId === owner.id)
+    )
+      return;
+    await this.cameraCapture.discard(owner.id, id);
+    if (owner === this.photoOwner()) {
+      this.pendingPhotos.update((items) => items.filter((item) => item.captureId !== id));
+      await this.refreshPendingPhotos();
     }
   }
 
@@ -439,24 +600,44 @@ export class DashboardStore {
   }
 
   discardPhoto(): void {
-    if (!this.photoSaving()) this.photoDraft.set(null);
+    if (this.photoSaving()) return;
+    const draft = this.photoDraft();
+    this.photoDraft.set(null);
+    if (draft?.nativeOwnerId) void this.refreshPendingPhotos();
   }
 
   async savePhoto(): Promise<boolean> {
     const draft = this.photoDraft();
+    const owner = this.photoOwner();
     if (!draft || !this.canSavePhoto()) return false;
+    if (draft.nativeOwnerId && owner?.id !== draft.nativeOwnerId) return false;
     this.photoSaving.set(true);
     try {
       const portions = this.includedPhotoPortions().map(({ item, grams }) => ({
         item: { ...item, name: item.name.trim() },
         grams,
       }));
-      await this.photoMeals.save(draft.date, draft.mealType, portions, draft.captureId);
+      if (draft.nativeOwnerId) {
+        await this.cameraCapture.save(
+          draft.nativeOwnerId,
+          draft.captureId,
+          draft.mealType,
+          portions,
+          false,
+        );
+      } else {
+        await this.photoMeals.save(draft.date, draft.mealType, portions, draft.captureId);
+      }
+      if (owner !== this.photoOwner()) return false;
+      this.pendingPhotos.update((items) =>
+        items.filter((item) => item.captureId !== draft.captureId),
+      );
       this.photoDraft.set(null);
       this.calendarStore.invalidationTick.update((n) => n + 1);
+      if (draft.nativeOwnerId) void this.refreshPendingPhotos();
       return true;
     } finally {
-      this.photoSaving.set(false);
+      if (owner === this.photoOwner()) this.photoSaving.set(false);
     }
   }
 

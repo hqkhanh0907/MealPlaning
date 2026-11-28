@@ -13,6 +13,7 @@ import { ProfileStore } from '../../stores/profile.store';
 import { SeedLoader } from '../seed/seed-loader';
 import { AccountSession, accountDatabaseName } from '../../account/account-session';
 import { AccountSync } from '../../account/account-sync';
+import { CameraCapture } from '../camera/camera-capture';
 import { environment } from '../../../../environments/environment';
 
 export const SEED_STARTUP_DELAY_MS = 3000;
@@ -49,7 +50,9 @@ export function provideDatabaseService(): EnvironmentProviders {
       useFactory: () => {
         const injector = inject(Injector);
         const session = inject(AccountSession);
+        const camera = Capacitor.getPlatform() === 'android' ? inject(CameraCapture) : null;
         return async () => {
+          if (camera) await camera.listenForRestore().catch(() => undefined);
           await session
             .restore()
             .catch(() => console.warn('[Account] Could not restore the device session.'));

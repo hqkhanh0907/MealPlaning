@@ -89,6 +89,16 @@ pub struct PhotoDraft {
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PendingPhoto {
+    pub capture_id: String,
+    pub meal_type: Meal,
+    pub date_label: String,
+    pub ready: bool,
+    pub requires_confirmation: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Dashboard {
     pub loading: bool,
     pub refresh_failed: bool,
@@ -108,6 +118,10 @@ pub struct Dashboard {
     pub can_save_photo: bool,
     pub photo_error: String,
     pub photo_draft: Option<PhotoDraft>,
+    #[serde(default)]
+    pub photo_recovery: Vec<PendingPhoto>,
+    #[serde(default)]
+    pub recovery_error: String,
 }
 
 fn dashboard_metrics<'de, D: Deserializer<'de>>(raw: D) -> Result<DashboardPresentation, D::Error> {
@@ -119,15 +133,38 @@ fn dashboard_metrics<'de, D: Deserializer<'de>>(raw: D) -> Result<DashboardPrese
 pub enum Action {
     Refresh,
     AddMeal,
-    OpenPendingMeal { target: PendingMeal },
-    Navigate { route: String },
+    OpenPendingMeal {
+        target: PendingMeal,
+    },
+    Navigate {
+        route: String,
+    },
     GenerateDailyInsight,
     AnalyzeMealPhoto,
+    ResumePhoto {
+        #[serde(rename = "captureId")]
+        capture_id: String,
+    },
+    DiscardPendingPhoto {
+        #[serde(rename = "captureId")]
+        capture_id: String,
+    },
     EnterPhotoMealManually,
     CancelPhoto,
     SavePhoto,
-    SelectPhotoMeal { value: Meal },
-    SetPhotoIncluded { index: usize, checked: bool },
-    SetPhotoName { index: usize, value: String },
-    SetPhotoGrams { index: usize, value: Option<f64> },
+    SelectPhotoMeal {
+        value: Meal,
+    },
+    SetPhotoIncluded {
+        index: usize,
+        checked: bool,
+    },
+    SetPhotoName {
+        index: usize,
+        value: String,
+    },
+    SetPhotoGrams {
+        index: usize,
+        value: Option<f64>,
+    },
 }

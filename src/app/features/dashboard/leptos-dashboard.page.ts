@@ -91,6 +91,14 @@ export default class LeptosDashboardPage extends DashboardPage {
       photoSaving: d.photoSaving(),
       canSavePhoto: d.canSavePhoto(),
       photoError: this.photoError(),
+      recoveryError: this.recoveryError(),
+      photoRecovery: d.photoRecovery().map((item) => ({
+        captureId: item.captureId,
+        mealType: item.mealType,
+        dateLabel: formatDate(item.date, 'dd/MM/yyyy', this.locale),
+        ready: item.state === 'ready',
+        requiresConfirmation: item.requiresConfirmation,
+      })),
       photoDraft: draft && {
         captureId: draft.captureId,
         dateLabel: formatDate(draft.date, 'dd/MM/yyyy', this.locale),
@@ -158,6 +166,12 @@ export default class LeptosDashboardPage extends DashboardPage {
         break;
       case 'analyzeMealPhoto':
         void this.analyzeMealPhoto();
+        break;
+      case 'resumePhoto':
+        void this.resumePhoto(action.captureId);
+        break;
+      case 'discardPendingPhoto':
+        void this.discardPendingPhoto(action.captureId);
         break;
       case 'enterPhotoMealManually':
         void this.enterPhotoMealManually();

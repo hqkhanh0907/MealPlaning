@@ -6,6 +6,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  linkedSignal,
   signal,
   viewChild,
 } from '@angular/core';
@@ -22,6 +23,8 @@ import {
   ToastController,
 } from '@ionic/angular/standalone';
 import { Router, RouterLink } from '@angular/router';
+import { Capacitor } from '@capacitor/core';
+import { AccountSession } from '../../core/account/account-session';
 import { addIcons } from 'ionicons';
 import {
   calendarOutline,
@@ -82,7 +85,16 @@ export default class DashboardPage {
   protected readonly isFinite = Number.isFinite;
   protected readonly validPhotoGrams = validPhotoGrams;
   protected readonly validPhotoName = validPhotoName;
-  protected readonly photoError = signal('');
+  private readonly photoAccount =
+    Capacitor.getPlatform() === 'android' ? inject(AccountSession) : null;
+  protected readonly photoError = linkedSignal(() => {
+    this.photoAccount?.current();
+    return '';
+  });
+  protected readonly recoveryError = linkedSignal(() => {
+    this.photoAccount?.current();
+    return '';
+  });
   protected readonly insightError = signal('');
   private readonly insightTitle = viewChild<ElementRef<HTMLElement>>('insightTitle');
   private readonly reviewTitle = viewChild<ElementRef<HTMLElement>>('reviewTitle');
@@ -155,13 +167,39 @@ export default class DashboardPage {
   }
 
   async analyzeMealPhoto(): Promise<void> {
+    const owner = this.photoAccount?.current();
     this.photoError.set('');
     try {
       await this.dashboard.analyzeMealPhoto();
-      this.focusResult('photo');
+      if (owner === this.photoAccount?.current()) this.focusResult('photo');
     } catch (err) {
+      if (owner !== this.photoAccount?.current()) return;
       if (err instanceof Error && /cancelled|canceled/i.test(err.message)) return;
       this.photoError.set(aiErrorMessage(err, 'Chưa phân tích được ảnh. Hãy thử lại.'));
+    }
+  }
+
+  async resumePhoto(captureId: string): Promise<void> {
+    const owner = this.photoAccount?.current();
+    this.recoveryError.set('');
+    this.photoError.set('');
+    try {
+      if ((await this.dashboard.resumePhoto(captureId)) && owner === this.photoAccount?.current())
+        this.focusResult('photo');
+    } catch (error) {
+      if (owner === this.photoAccount?.current())
+        this.recoveryError.set(aiErrorMessage(error, 'Chưa phân tích được ảnh. Hãy thử lại.'));
+    }
+  }
+
+  async discardPendingPhoto(captureId: string): Promise<void> {
+    const owner = this.photoAccount?.current();
+    this.recoveryError.set('');
+    try {
+      await this.dashboard.discardPendingPhoto(captureId);
+    } catch {
+      if (owner === this.photoAccount?.current())
+        this.recoveryError.set('Chưa bỏ được ảnh. Hãy thử lại.');
     }
   }
 
@@ -177,19 +215,24 @@ export default class DashboardPage {
   async enterPhotoMealManually(): Promise<void> {
     if (this.dashboard.photoSaving()) return;
     const draft = this.dashboard.photoDraft();
+    const owner = this.photoAccount?.current();
     this.photoError.set('');
     const opened = await this.openMealPicker(draft?.date ?? this.dashboard.todayIso()).catch(
       () => false,
     );
+    if (owner !== this.photoAccount?.current()) return;
     if (opened) this.cancelPhoto();
     else this.photoError.set('Chưa mở được màn ghi tay. Vui lòng thử lại.');
   }
 
   async savePhoto(): Promise<void> {
+    const owner = this.photoAccount?.current();
     this.photoError.set('');
     try {
-      if (await this.dashboard.savePhoto()) void this.showToast('Đã lưu bữa ăn vào nhật ký.');
+      if ((await this.dashboard.savePhoto()) && owner === this.photoAccount?.current())
+        void this.showToast('Đã lưu bữa ăn vào nhật ký.');
     } catch {
+      if (owner !== this.photoAccount?.current()) return;
       this.photoError.set('Chưa lưu được bữa ăn. Khẩu phần vừa sửa vẫn còn để thử lại.');
     }
   }

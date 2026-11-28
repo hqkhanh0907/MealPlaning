@@ -5,6 +5,47 @@ use crate::{
 use leptos::prelude::*;
 use web_sys::{CustomEvent, HtmlInputElement, HtmlSelectElement};
 
+pub(crate) fn recovery(s: Screen) -> impl IntoView {
+    let items = Memo::new(move |_| s.read(|d| d.photo_recovery.clone()));
+    view! {
+        <Show when=move||items.with(|rows|!rows.is_empty())>
+          <section class="dashboard-card photo-card" data-testid="photo-recovery" aria-labelledby="photo-recovery-title">
+            <h2 id="photo-recovery-title">"Ảnh bữa ăn chưa lưu"</h2>
+            <ul class="photo-card__list">
+            {move||items.get().into_iter().map(|row|{
+              let id=StoredValue::new(row.capture_id);
+              let description=format!("pending-photo-{}",id.get_value());
+              let label=format!("{} · {}",row.meal_type.label(),row.date_label);
+              view!{<li><strong id=description.clone()>{label}</strong>
+                {if row.ready{
+                   view!{
+                     {row.requires_confirmation.then(||view!{<p>"Ảnh này thuộc lần đăng nhập trước của bạn."</p>})}
+                     <ion-button data-photo-resume=id.get_value() aria-describedby=description.clone()
+                       prop:disabled=move||s.read(|d|d.photo_issue.as_ref().is_some_and(|v|!v.is_empty()))
+                       disabled=move||s.read(|d|d.photo_issue.as_ref().is_some_and(|v|!v.is_empty()))
+                       on:click=move |_|{
+                           if s.read(|d|d.photo_issue.as_deref().is_none_or(str::is_empty)){
+                             s.action(Action::ResumePhoto{capture_id:id.get_value()})
+                           }
+                       }>
+                       {if row.requires_confirmation{"Xác nhận và gửi tới Groq"}else{"Gửi ảnh tới Groq"}}
+                     </ion-button>
+                   }.into_any()
+                }else{
+                   view!{<p role="status">"Đang chờ kết quả từ máy ảnh hoặc thư viện."</p>}.into_any()
+                }}
+                <ion-button fill="clear" data-photo-discard=id.get_value() aria-describedby=description.clone()
+                  on:click=move |_|s.action(Action::DiscardPendingPhoto{capture_id:id.get_value()})>"Bỏ ảnh"</ion-button>
+              </li>}
+            }).collect_view()}</ul>
+            <Show when=move||s.read(|d|!d.recovery_error.is_empty())>
+              <p class="photo-card__error" role="alert">{move||s.read(|d|d.recovery_error.clone())}</p>
+            </Show>
+          </section>
+        </Show>
+    }
+}
+
 pub(crate) fn capture(s: Screen) -> impl IntoView {
     view! {
         <button

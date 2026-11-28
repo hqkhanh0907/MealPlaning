@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import type { PendingPhoto } from '../../core/services/camera/camera-capture';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideIonicAngular } from '@ionic/angular/standalone';
@@ -143,6 +144,10 @@ describe('Angular and Leptos dashboard parity', () => {
       ],
     });
     const store = TestBed.inject(DashboardStore);
+    const pendingPhotos = signal<readonly PendingPhoto[]>([]);
+    spyOn(store, 'photoRecovery').and.callFake(pendingPhotos);
+    const resume = spyOn(store, 'resumePhoto').and.resolveTo(false);
+    const discard = spyOn(store, 'discardPendingPhoto').and.resolveTo();
     spyOn(store, 'refresh').and.resolveTo();
     const setName = spyOn(store, 'setPhotoName');
     const setGrams = spyOn(store, 'setPhotoGrams');
@@ -165,6 +170,35 @@ describe('Angular and Leptos dashboard parity', () => {
         .toEqual(screen(html(original)));
     }
     await compare('today without plan');
+    expect(html(migrated).querySelector('[data-testid=photo-recovery]')).toBeNull();
+    pendingPhotos.set([
+      {
+        ownerId: 'synthetic',
+        captureId: 'wait',
+        state: 'waiting',
+        date: '2026-11-23',
+        mealType: 'breakfast',
+        requiresConfirmation: false,
+      },
+      {
+        ownerId: 'synthetic',
+        captureId: 'ready',
+        state: 'ready',
+        date: '2026-11-24',
+        mealType: 'dinner',
+        requiresConfirmation: true,
+      },
+    ]);
+    await compare('restore pending metadata without automatically reading an image');
+    expect(resume).not.toHaveBeenCalled();
+    expect(html(migrated).querySelector('[data-photo-resume=wait]')).toBeNull();
+    for (const root of [html(original), html(migrated)]) {
+      root.querySelector<HTMLElement>('[data-photo-resume=ready]')!.click();
+      root.querySelector<HTMLElement>('[data-photo-discard=wait]')!.click();
+    }
+    expect(resume.calls.allArgs()).toEqual([['ready'], ['ready']]);
+    expect(discard.calls.allArgs()).toEqual([['wait'], ['wait']]);
+    pendingPhotos.set([]);
     store.loading.set(true);
     await compare('loading');
     store.weightSummary.set({
