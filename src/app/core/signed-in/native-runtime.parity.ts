@@ -147,6 +147,34 @@ describe('Cold Dashboard account runtime', () => {
     expect(x.callbacks.online).toHaveBeenCalledTimes(1);
     expect(x.calls.filter((v) => v === 'unlisten photo').length).toBe(1);
   }));
+  it('keeps a newly saved reminder preference when an earlier profile refresh finishes', fakeAsync(() => {
+    const x = platform();
+    let handle!: NativeSignedInRuntime;
+    void openSignedInRuntime(input, x.callbacks, x.io).then((value) => (handle = value));
+    flushMicrotasks();
+    let finishRead!: (value: UserProfile) => void;
+    x.io.profile = () => new Promise((resolve) => (finishRead = resolve));
+    const schedules = spyOn(x.io, 'reminders').and.resolveTo();
+    handle.start();
+    flushMicrotasks();
+    expect(finishRead).toBeDefined();
+    const saved = { ...row, notif_morning: 1 };
+    handle.profileSaved(saved);
+    finishRead({ ...row });
+    flushMicrotasks();
+    void handle.refreshReminders(true);
+    flushMicrotasks();
+    expect(x.callbacks.profile.calls.mostRecent().args).toEqual([saved]);
+    expect(schedules.calls.mostRecent().args[1]).toBe(saved);
+    expect(schedules.calls.mostRecent().args[4]).toBeTrue();
+    const count = schedules.calls.count();
+    handle.handoff();
+    void handle.refreshReminders();
+    flushMicrotasks();
+    expect(schedules.calls.count()).toBe(count);
+    handle.dispose();
+    flushMicrotasks();
+  }));
   it('revokes callbacks and stops a queued owner A publication when the secure identity changes', fakeAsync(() => {
     const x = platform();
     let handle!: NativeSignedInRuntime;

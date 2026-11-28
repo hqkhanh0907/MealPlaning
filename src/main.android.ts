@@ -1,7 +1,6 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import type { AccountAuthPort } from './app/core/account/account-auth-port';
 import { loadLeptosModule, type LeptosModule } from './app/core/leptos-module';
 import { standaloneCalendarEnabled } from './app/features/calendar/leptos/standalone/enabled';
 import { standaloneManagementEnabled } from './app/features/management/leptos/standalone/enabled';
@@ -48,10 +47,7 @@ async function launch(): Promise<void> {
   if (Capacitor.getPlatform() === 'android') {
     try {
       const wasm = (await loadLeptosModule()) as StartupModule;
-      const auth =
-        registerPlugin<Pick<AccountAuthPort, 'capability' | 'identity' | 'authenticate'>>(
-          'MealPlanAccount',
-        );
+      const { nativeAuthPort: auth } = await import('./app/core/account/native-auth-port');
       let onboarding:
         | typeof import('./app/features/onboarding/leptos/startup-platform')
         | undefined;

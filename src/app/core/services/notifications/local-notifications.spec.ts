@@ -114,6 +114,32 @@ describe('LocalNotifications', () => {
       expect(scheduleSpy.calls.mostRecent().args[0].notifications[0].id).toBe(157);
     });
 
+    it('finishes an outgoing host cancellation before the next host installs its reminders', async () => {
+      const nextHost = TestBed.runInInjectionContext(() => new LocalNotifications());
+      let finish!: () => void;
+      cancelSpy.and.returnValues(
+        new Promise<void>((resolve) => (finish = resolve)),
+        Promise.resolve(),
+      );
+      let visible = true;
+      const first = svc.sync(notificationFlags(null), [1], () => visible);
+      await Promise.resolve();
+      visible = false;
+      const next = nextHost.sync(notificationFlags(null), [6]);
+      await Promise.resolve();
+      try {
+        expect(cancelSpy).toHaveBeenCalledTimes(1);
+        expect(scheduleSpy).not.toHaveBeenCalled();
+      } finally {
+        finish();
+        await Promise.all([first, next]);
+      }
+      expect(scheduleSpy).toHaveBeenCalledTimes(1);
+      expect(
+        scheduleSpy.calls.mostRecent().args[0].notifications.map((n: { id: number }) => n.id),
+      ).toContain(157);
+    });
+
     it('continues reconciling after a failed operation', async () => {
       const error = new Error('Android cancellation failed');
       const flags = notificationFlags({

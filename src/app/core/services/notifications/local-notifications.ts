@@ -1,7 +1,12 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
-import { LocalNotifications as Cap, type ScheduleOptions } from '@capacitor/local-notifications';
-import type { UserProfile } from '../../models/user-profile.model';
+import {
+  capLocalNotifications,
+  reconcileReminderPlan,
+  type ReminderPlan,
+  type ReminderPolicy,
+} from './reminder-executor';
+export { capLocalNotifications, type ReminderPlan, type ReminderPolicy } from './reminder-executor';
 import { loadLeptosModule } from '../../leptos-module';
 import { REMINDER_SLOTS, WORKOUT_REMINDER } from './notification-schedule';
 import { notificationFlags, type SlotFlags } from './notification-preferences';
@@ -14,18 +19,6 @@ const MANAGED_IDS = [
   ...WORKOUT_DAYS.map((day) => WORKOUT_REMINDER_START_ID + day),
 ];
 
-export interface ReminderPolicy {
-  profile: Pick<
-    UserProfile,
-    'notif_morning' | 'notif_lunch' | 'notif_evening' | 'notif_weekly'
-  > | null;
-  granted: boolean;
-  workoutEnabled: boolean;
-  days: readonly { weekday: number; rest: number; exercises: number }[];
-}
-export interface ReminderPlan extends ScheduleOptions {
-  cancelIds: readonly number[];
-}
 type Planner = (input: ReminderPolicy) => ReminderPlan | Promise<ReminderPlan>;
 
 export function webReminderPlan(input: ReminderPolicy): ReminderPlan {
@@ -67,22 +60,8 @@ export const REMINDER_PLANNER = new InjectionToken<Planner>('Reminder planner', 
   factory: () => (Capacitor.getPlatform() === 'android' ? androidReminderPlan : webReminderPlan),
 });
 
-/**
- * Indirection layer around the Capacitor plugin proxy. Tests can spy on
- * these methods because they live on a normal object (the plugin itself
- * is a Proxy from registerPlugin() that does not honor property
- * reassignment cleanly).
- */
-export const capLocalNotifications = {
-  cancel: (opts: Parameters<typeof Cap.cancel>[0]) => Cap.cancel(opts),
-  schedule: (opts: Parameters<typeof Cap.schedule>[0]) => Cap.schedule(opts),
-  requestPermissions: () => Cap.requestPermissions(),
-  checkPermissions: () => Cap.checkPermissions(),
-};
-
 @Injectable({ providedIn: 'root' })
 export class LocalNotifications {
-  private pending: Promise<void> = Promise.resolve();
   private readonly plan = inject(REMINDER_PLANNER);
 
   async hasPermission(): Promise<boolean> {
@@ -117,17 +96,6 @@ export class LocalNotifications {
   }
 
   reconcile(input: ReminderPolicy, isCurrent: () => boolean = () => true): Promise<void> {
-    const result = this.pending.then(async () => {
-      if (!isCurrent()) return;
-      const selected = this.plan(input);
-      const plan = selected instanceof Promise ? await selected : selected;
-      if (!isCurrent()) return;
-      await capLocalNotifications.cancel({ notifications: plan.cancelIds.map((id) => ({ id })) });
-      if (!isCurrent()) return;
-      if (plan.notifications.length)
-        await capLocalNotifications.schedule({ notifications: plan.notifications });
-    });
-    this.pending = result.catch(() => undefined);
-    return result;
+    return reconcileReminderPlan(() => (isCurrent() ? this.plan(input) : null), isCurrent);
   }
 }

@@ -1,24 +1,28 @@
 import { App } from '@capacitor/app';
 import { registerPlugin } from '@capacitor/core';
 import { Network } from '@capacitor/network';
-import { LocalNotifications } from '@capacitor/local-notifications';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { CapacitorSQLite, SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
 import { environment } from '../../../environments/environment';
-import type { AccountAuthPort, AccountReply } from '../account/account-auth-port';
+import type { AccountReply } from '../account/account-auth-port';
+import { nativeAuthPort as auth } from '../account/native-auth-port';
 import { accountData, type DataPort } from '../account/bound-data';
 import { nativeAccount, type NativeSyncState } from '../account/native-account';
 import { nativeProfile as profiles, databaseAuthority } from '../account/native-profile';
 import type { FoodSeedCommand } from '../account/seed-data';
-import { loadLeptosModule } from '../leptos-module';
 import type { UserProfile } from '../models/user-profile.model';
 import {
   adoptAccountDatabase,
   recordPreparedAccountDatabase,
 } from '../services/database/adopt-document-connection';
 import { SCHEMA_VERSION } from '../services/database/schema';
-import type { ReminderPlan, ReminderPolicy } from '../services/notifications/local-notifications';
+import {
+  capLocalNotifications,
+  reconcileReminderPlan,
+  nativeReminderPlan,
+  type ReminderPolicy,
+} from '../services/notifications/reminder-executor';
 import type { SignedInHost } from './document-runtime';
 import type { SignedInActor } from './native-runtime';
 import { seedOnDevice, seedFromLocalAssets } from './native-catalog';
@@ -36,17 +40,16 @@ export interface NativeSignedInPlatform {
   seed(actor: SignedInActor, check: () => Promise<void>): Promise<void>;
   reminders(
     owner: string,
-    profile: UserProfile,
+    profile: NonNullable<ReminderPolicy['profile']>,
     db: BoundDatabase,
     check: () => Promise<boolean>,
+    permissionGranted?: true,
   ): Promise<void>;
   onPhoto(next: () => void): Promise<{ remove(): Promise<void> }>;
   network(next: (connected: boolean) => void): SignedInHost['network'];
   splash(): void;
   statusBar(): void;
 }
-
-const auth = registerPlugin<Pick<AccountAuthPort, 'identity'>>('MealPlanAccount');
 
 const seeds = registerPlugin<DataPort<FoodSeedCommand>>('MealPlanSeed');
 
@@ -204,28 +207,24 @@ export const nativeSignedInPlatform: NativeSignedInPlatform = {
       await seedFromLocalAssets(db, check);
     });
   },
-  reminders: async (owner, profile, db, check) => {
-    const granted = (await LocalNotifications.checkPermissions()).display === 'granted';
-    if (!(await check())) return;
-    const workoutEnabled =
-      granted && localStorage.getItem('mealplan.workout-reminder.v1:' + owner) === '1';
-    const days = workoutEnabled ? await db.workoutDays() : [];
-    const { notif_morning, notif_lunch, notif_evening, notif_weekly } = profile;
-    const input: ReminderPolicy = {
-      granted,
-      workoutEnabled,
-      days,
-      profile: { notif_morning, notif_lunch, notif_evening, notif_weekly },
-    };
-    const wasm = await loadLeptosModule();
-    if (!('reminderPlan' in wasm) || typeof wasm.reminderPlan !== 'function')
-      throw Error('Missing native reminder policy.');
-    const plan = JSON.parse(wasm.reminderPlan(JSON.stringify(input))) as ReminderPlan;
-    if (!(await check())) return;
-    await LocalNotifications.cancel({ notifications: plan.cancelIds.map((id) => ({ id })) });
-    if (plan.notifications.length && (await check()))
-      await LocalNotifications.schedule({ notifications: plan.notifications });
-  },
+  reminders: (owner, profile, db, check, permissionGranted) =>
+    reconcileReminderPlan(async () => {
+      if (!(await check())) return null;
+      const granted =
+        permissionGranted ?? (await capLocalNotifications.checkPermissions()).display === 'granted';
+      if (!(await check())) return null;
+      const workoutEnabled =
+        granted && localStorage.getItem('mealplan.workout-reminder.v1:' + owner) === '1';
+      const days = workoutEnabled ? await db.workoutDays() : [];
+      const { notif_morning, notif_lunch, notif_evening, notif_weekly } = profile;
+      const input: ReminderPolicy = {
+        granted,
+        workoutEnabled,
+        days,
+        profile: { notif_morning, notif_lunch, notif_evening, notif_weekly },
+      };
+      return nativeReminderPlan(input);
+    }, check),
   onPhoto: (next) =>
     App.addListener('appRestoredResult', (event) => {
       if (event.pluginId === 'MealPlanPhoto' && event.methodName === 'capture') next();

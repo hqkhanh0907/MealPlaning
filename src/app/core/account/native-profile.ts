@@ -1,5 +1,5 @@
 import { registerPlugin } from '@capacitor/core';
-import type { AccountAuthPort } from './account-auth-port';
+import { nativeAuthPort as auth } from './native-auth-port';
 import type { DataPort } from './bound-data';
 import { nativeAccount } from './native-account';
 import type { ProfileCommand } from './profile-data';
@@ -12,8 +12,6 @@ export async function databaseAuthority(ownerId: string): ReturnType<typeof nati
   } catch (error) {
     if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'UNIMPLEMENTED')
       throw error;
-    const auth =
-      registerPlugin<Pick<AccountAuthPort, 'identity' | 'capability'>>('MealPlanAccount');
     if (!(await auth.capability()).supported) throw error;
     const before = await auth.identity();
     if (!('generation' in before) || before.identity.id !== ownerId)

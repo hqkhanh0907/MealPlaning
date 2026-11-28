@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Capacitor } from '@capacitor/core';
 import { loadLeptosModule } from '../../leptos-module';
+import { nativeSignedInPlatform } from '../../signed-in/native-platform';
 import {
   androidReminderPlan,
   capLocalNotifications,
@@ -79,5 +80,47 @@ describe('Android reminder policy compiled from Rust', () => {
     expect(schedule).toHaveBeenCalledOnceWith({ notifications });
     expect(cancel).toHaveBeenCalledBefore(schedule);
     expect(notifications.map((n) => n.id)).toEqual([103, 104, 151]);
+  });
+
+  it('keeps the next account schedule when the standalone host hands control to Angular during cancellation', async () => {
+    spyOn(capLocalNotifications, 'checkPermissions').and.resolveTo({ display: 'granted' });
+    const prompt = spyOn(capLocalNotifications, 'requestPermissions');
+    let started!: () => void;
+    let finish!: () => void;
+    const cancelling = new Promise<void>((resolve) => (started = resolve));
+    const blocked = new Promise<void>((resolve) => (finish = resolve));
+    const cancel = spyOn(capLocalNotifications, 'cancel').and.callFake(async () => {
+      started();
+      await blocked;
+    });
+    const schedule = spyOn(capLocalNotifications, 'schedule').and.resolveTo({ notifications: [] });
+    const profile = { notif_morning: 1, notif_lunch: 0, notif_evening: 0, notif_weekly: 0 };
+    let current = true;
+    const first = nativeSignedInPlatform.reminders(
+      'aaaaaaaaaaaaaaa',
+      profile,
+      { workoutDays: async () => [], cleanAi: async () => undefined },
+      async () => current,
+    );
+    await Promise.race([cancelling, first]);
+    current = false;
+    const next = TestBed.inject(LocalNotifications).sync({
+      morning: false,
+      lunch: false,
+      evening: true,
+      weekly: false,
+    });
+    try {
+      await Promise.resolve();
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(schedule).not.toHaveBeenCalled();
+    } finally {
+      finish();
+      await Promise.all([first, next]);
+    }
+    expect(cancel).toHaveBeenCalledTimes(2);
+    expect(schedule).toHaveBeenCalledTimes(1);
+    expect(schedule.calls.first().args[0].notifications.map(({ id }) => id)).toEqual([103]);
+    expect(prompt).not.toHaveBeenCalled();
   });
 });

@@ -25,6 +25,8 @@ export interface SignedInCallbacks {
 }
 export interface NativeSignedInRuntime {
   start(): void;
+  refreshReminders(permissionGranted?: true): Promise<void>;
+  profileSaved(profile: UserProfile): void;
   dispose(): void;
   handoff(): void;
 }
@@ -107,23 +109,29 @@ export async function openSignedInRuntime(
       if (publish()) console.warn('[Signed-in runtime] ' + name + ' failed.');
     });
   };
-  const refreshProfile = async (date: string): Promise<void> => {
-    await check();
-    const next = await platform.profile(input, date);
-    await check();
-    if (!next?.onboarding_completed) {
-      reset();
-      throw Error('Missing completed profile.');
-    }
+  const profileSaved = (next: UserProfile): void => {
+    if (!publish()) return;
     row = next;
     const last = published;
     if (
-      publish() &&
-      (!last || (Object.keys(next) as (keyof UserProfile)[]).some((key) => next[key] !== last[key]))
+      !last ||
+      (Object.keys(next) as (keyof UserProfile)[]).some((key) => next[key] !== last[key])
     ) {
       published = next;
       callbacks.profile(next);
     }
+  };
+  const refreshProfile = async (date: string): Promise<void> => {
+    const version = row;
+    await check();
+    const next = await platform.profile(input, date);
+    await check();
+    if (row !== version) return;
+    if (!next?.onboarding_completed) {
+      reset();
+      throw Error('Missing completed profile.');
+    }
+    profileSaved(next);
   };
   const readStatus = async (notify: boolean): Promise<void> => {
     await check();
@@ -164,21 +172,23 @@ export async function openSignedInRuntime(
     await refreshProfile(localIsoDate());
     await readStatus(false).catch(() => undefined);
     await check();
+    const refreshReminders = (permissionGranted?: true): Promise<void> => {
+      const token = ++reminderVersion;
+      const verify = async (): Promise<boolean> => {
+        if (!publish() || token !== reminderVersion) return false;
+        await check();
+        return publish() && token === reminderVersion;
+      };
+      const work = reminderTail.then(async () => {
+        if (await verify())
+          await platform.reminders(input.ownerId, row, db, verify, permissionGranted);
+      });
+      reminderTail = work.catch(() => undefined);
+      return work;
+    };
     const host: SignedInHost = {
       binding: () => (active ? binding : null),
-      reminders: () => {
-        const token = ++reminderVersion;
-        const verify = async (): Promise<boolean> => {
-          if (!active || detached || token !== reminderVersion) return false;
-          await check();
-          return publish() && token === reminderVersion;
-        };
-        const work = reminderTail.then(async () => {
-          if (await verify()) await platform.reminders(input.ownerId, row, db, verify);
-        });
-        reminderTail = work.catch(() => undefined);
-        task('reminders', () => work);
-      },
+      reminders: () => task('reminders', refreshReminders),
       day: (_now, date) => {
         if (publish()) callbacks.day(date);
         const work = profileTail.then(() => refreshProfile(date));
@@ -215,6 +225,8 @@ export async function openSignedInRuntime(
     );
     documentHandle.databaseReady();
     return {
+      profileSaved,
+      refreshReminders,
       start: () => {
         if (!publish() || started) return;
         started = true;

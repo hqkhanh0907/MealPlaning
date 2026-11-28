@@ -1,5 +1,5 @@
 import { InjectionToken } from '@angular/core';
-import { registerPlugin } from '@capacitor/core';
+import { nativeAuthPort as plugin } from './native-auth-port';
 import type { AccountIdentity } from './account-session';
 import { nativeAccount } from './native-account';
 
@@ -25,7 +25,6 @@ export interface AccountAuthPort {
   rename(input: { ownerId: string; generation: string; name: string }): Promise<AccountReply>;
   clear(input: { ownerId?: string; generation?: string }): Promise<void>;
 }
-const plugin = registerPlugin<Omit<AccountAuthPort, 'clear'>>('MealPlanAccount');
 export const ACCOUNT_AUTH_PORT = new InjectionToken<AccountAuthPort>('MealPlanAccount', {
   providedIn: 'root',
   factory: () => ({
