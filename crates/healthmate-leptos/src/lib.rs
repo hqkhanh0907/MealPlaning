@@ -6,6 +6,8 @@ mod browser;
 mod calendar;
 mod fitness;
 mod management;
+#[cfg(target_arch = "wasm32")]
+mod menu_suggestion;
 mod model;
 #[cfg(target_arch = "wasm32")]
 mod onboarding;

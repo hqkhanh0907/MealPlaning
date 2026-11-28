@@ -1,6 +1,7 @@
 pub mod dashboard_presentation;
 pub mod dates;
 pub mod fitness;
+pub mod menu_suggestion;
 pub mod nutrition;
 pub mod profile;
 pub mod progress;
@@ -14,4 +15,8 @@ fn js_round(value: f64) -> f64 {
     } else {
         floor
     }
+}
+
+fn js_trim(text: &str) -> &str {
+    text.trim_matches(|ch: char| ch == '\u{feff}' || (ch != '\u{0085}' && ch.is_whitespace()))
 }
