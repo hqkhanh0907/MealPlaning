@@ -1,127 +1,25 @@
 use crate::{Error, Result};
 use healthmate_protocol::{SCHEMA_VERSION, js_stringify, normalize};
+use healthmate_store::workspace_outbox::{self, OutboxError, schema, snapshot, state as read};
+pub(crate) use healthmate_store::workspace_outbox::{Pending, State};
 use rusqlite::{
-    Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior, params,
-    params_from_iter,
-    types::{Value as SqlValue, ValueRef},
+    Connection, OpenFlags, Transaction, TransactionBehavior, params, params_from_iter,
+    types::Value as SqlValue,
 };
-use serde_json::{Map, Value, json};
-use std::{path::Path, sync::OnceLock, time::Duration};
-use uuid::Uuid;
-
-struct Table {
-    name: String,
-    cols: Vec<String>,
-    select: String,
-    insert: String,
-}
-
-fn schema() -> &'static [Table] {
-    static TABLES: OnceLock<Vec<Table>> = OnceLock::new();
-    TABLES.get_or_init(|| {
-        let def: Value = serde_json::from_str(include_str!("../../../schema/workspace.json"))
-            .expect("workspace schema");
-        def.as_object()
-            .expect("table definitions")
-            .iter()
-            .map(|(name, body)| {
-                let key = body["key"].as_str().expect("identity column");
-                let cols: Vec<_> = body["cols"]
-                    .as_object()
-                    .expect("column definitions")
-                    .keys()
-                    .cloned()
-                    .collect();
-                let csv = cols
-                    .iter()
-                    .map(|c| format!("\"{c}\""))
-                    .collect::<Vec<_>>()
-                    .join(",");
-                let placeholders = vec!["?"; cols.len()].join(",");
-                Table {
-                    name: name.clone(),
-                    select: format!("SELECT {csv} FROM \"{name}\" ORDER BY \"{key}\""),
-                    insert: format!("INSERT INTO \"{name}\"({csv}) VALUES({placeholders})"),
-                    cols,
-                }
-            })
-            .collect()
-    })
-}
-
-#[derive(Clone)]
-pub(crate) struct Pending {
-    pub raw: String,
-    pub request: Value,
-    pub version: i64,
-}
-impl Pending {
-    pub fn id(&self) -> Result<&str> {
-        self.request["operationId"]
-            .as_str()
-            .ok_or(Error::InvalidData)
-    }
-}
-pub(crate) struct State {
-    pub revision: i64,
-    pub change: i64,
-    pub clean: i64,
-    pub pending: Option<Pending>,
-}
-impl State {
-    pub fn dirty(&self) -> bool {
-        self.change != self.clean || self.pending.is_some()
-    }
-}
-
-fn read(db: &Connection) -> Result<State> {
-    let row=db.query_row("SELECT revision,change_version,clean_version,pending,pending_version FROM sync_workspace WHERE id=1",[],
-        |r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,i64>(2)?,r.get::<_,Option<String>>(3)?,r.get::<_,Option<i64>>(4)?))).optional()?.ok_or(Error::DatabaseNotReady)?;
-    let pending = match row.3 {
-        None => None,
-        Some(raw) => Some(Pending {
-            request: serde_json::from_str(&raw)?,
-            raw,
-            version: row.4.ok_or(Error::InvalidData)?,
-        }),
-    };
-    Ok(State {
-        revision: row.0,
-        change: row.1,
-        clean: row.2,
-        pending,
-    })
-}
-
-fn snapshot(db: &Connection) -> Result<Value> {
-    let mut tables = Map::new();
-    for t in schema() {
-        let mut query = db.prepare(&t.select)?;
-        let mut cursor = query.query([])?;
-        let mut all = Vec::new();
-        while let Some(row) = cursor.next()? {
-            let mut output = Map::with_capacity(t.cols.len());
-            for (i, column) in t.cols.iter().enumerate() {
-                let value = match row.get_ref(i)? {
-                    ValueRef::Null => Value::Null,
-                    ValueRef::Integer(n) => n.into(),
-                    ValueRef::Real(n) => serde_json::Number::from_f64(n)
-                        .map(Value::Number)
-                        .ok_or(Error::InvalidData)?,
-                    ValueRef::Text(s) => std::str::from_utf8(s)
-                        .map_err(|_| Error::InvalidData)?
-                        .into(),
-                    ValueRef::Blob(_) => return Err(Error::InvalidData),
-                };
-                output.insert(column.clone(), value);
-            }
-            all.push(Value::Object(output));
+use serde_json::Value;
+use std::{path::Path, time::Duration};
+impl From<OutboxError> for Error {
+    fn from(e: OutboxError) -> Self {
+        match e {
+            OutboxError::NotReady => Self::DatabaseNotReady,
+            OutboxError::InvalidData => Self::InvalidData,
+            OutboxError::Database(e) => e.into(),
         }
-        tables.insert(t.name.clone(), Value::Array(all));
     }
-    Ok(json!({"schemaVersion":SCHEMA_VERSION,"tables":tables}))
 }
-
+fn protocol_json(value: &Value) -> workspace_outbox::Result<String> {
+    Ok(js_stringify(value))
+}
 fn sql_value(v: &Value) -> Result<SqlValue> {
     Ok(match v {
         Value::Null => SqlValue::Null,
@@ -191,60 +89,26 @@ impl Store {
     }
 
     pub fn state(&self) -> Result<State> {
-        read(&self.0)
+        Ok(read(&self.0)?)
     }
 
     pub fn prepare(&mut self) -> Result<Option<Pending>> {
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let state = read(&tx)?;
-        if state.pending.is_some() || !state.dirty() {
-            return Ok(state.pending);
-        }
-        let request = json!({"operationId":Uuid::new_v4().to_string(),"baseRevision":state.revision,
-            "snapshot":snapshot(&tx)?,"mergeIndependent":true});
-        let raw = js_stringify(&request);
-        tx.execute(
-            "UPDATE sync_workspace SET pending=?1,pending_version=?2 WHERE id=1",
-            params![raw, state.change],
-        )?;
-        tx.commit()?;
-        Ok(Some(Pending {
-            raw,
-            request,
-            version: state.change,
-        }))
+        Ok(workspace_outbox::prepare(
+            &mut self.0,
+            workspace_outbox::PendingVersion::Required,
+            protocol_json,
+        )?)
     }
 
     pub fn choose(&mut self, id: &str, revision: i64, choices: &Value) -> Result<()> {
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let state = read(&tx)?;
-        let Some(mut pending) = state.pending else {
-            return Ok(());
-        };
-        if pending.id()? != id {
-            return Ok(());
-        }
-        let req = pending.request.as_object_mut().ok_or(Error::InvalidData)?;
-        req.insert("operationId".into(), Uuid::new_v4().to_string().into());
-        req.shift_remove("resolution");
-        if pending.version == state.change {
-            req.insert(
-                "resolution".into(),
-                json!({"revision":revision,"choices":choices}),
-            );
-        } else {
-            req.insert("snapshot".into(), snapshot(&tx)?);
-        }
-        tx.execute(
-            "UPDATE sync_workspace SET pending=?1,pending_version=?2 WHERE id=1",
-            params![js_stringify(&pending.request), state.change],
-        )?;
-        tx.commit()?;
-        Ok(())
+        Ok(workspace_outbox::prepare_resolution(
+            &mut self.0,
+            id,
+            revision,
+            choices,
+            workspace_outbox::PendingVersion::Required,
+            protocol_json,
+        )?)
     }
 
     pub fn acknowledge(

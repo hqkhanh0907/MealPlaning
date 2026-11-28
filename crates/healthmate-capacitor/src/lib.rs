@@ -20,6 +20,7 @@ pub mod profile_data;
 pub mod seed_data;
 pub mod snapshot_merge;
 pub mod workout_data;
+pub mod workspace_outbox;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReadError {

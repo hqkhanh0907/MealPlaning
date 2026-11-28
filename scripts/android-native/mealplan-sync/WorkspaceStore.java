@@ -4,9 +4,10 @@ import android.content.Context;
 import android.database.Cursor;
 import android.text.TextUtils;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.util.ArrayList;
+import java.util.ConcurrentModificationException;
 import java.util.List;
-import java.util.UUID;
 import net.zetetic.database.sqlcipher.SQLiteDatabase;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -20,11 +21,17 @@ final class WorkspaceStore implements AutoCloseable {
     }
 
     private final SQLiteDatabase database;
+    private final String directory;
+    private final String owner;
+    private final String databaseName;
     private final WorkspaceSchema schema;
 
     WorkspaceStore(Context context, SessionVault.Session session) throws Exception {
         schema = new WorkspaceSchema(context);
         File file = context.getDatabasePath(session.dbName + "SQLite.db");
+        directory = file.getParent();
+        owner = session.ownerId;
+        databaseName = session.dbName;
         if (!file.isFile()) throw new NotReady();
         System.loadLibrary("sqlcipher");
         database = SQLiteDatabase.openDatabase(file.getPath(), "", null,
@@ -53,35 +60,28 @@ final class WorkspaceStore implements AutoCloseable {
         }
     }
 
+    private static native Pending prepareOutboxNative(String directory, String owner, String database,
+        String expectedOperation, long revision, String choices) throws FileNotFoundException;
+
+    private Pending prepareOutbox(String expectedOperation, long revision, String choices) throws Exception {
+        try {
+            System.loadLibrary("healthmate_capacitor");
+            return prepareOutboxNative(directory, owner, databaseName, expectedOperation, revision, choices);
+        } catch (FileNotFoundException | UnsatisfiedLinkError unavailable) {
+            throw new NotReady();
+        } catch (ConcurrentModificationException locked) {
+            throw new Changed();
+        } catch (SecurityException changed) {
+            throw new SessionVault.SessionChanged();
+        }
+    }
+
     Pending prepare() throws Exception {
-        return transaction(() -> {
-            State current = state();
-            if (current.pending() != null || !current.dirty()) return current.pending();
-            JSONObject request = new JSONObject().put("operationId", UUID.randomUUID().toString())
-                .put("baseRevision", current.revision()).put("snapshot", snapshot()).put("mergeIndependent", true);
-            database.execSQL("UPDATE sync_workspace SET pending = ?, pending_version = ? WHERE id = 1",
-                new Object[]{request.toString(), current.change()});
-            return new Pending(request, current.change());
-        });
+        return prepareOutbox(null, 0, null);
     }
 
     void prepareResolution(String operationId, long revision, JSONObject choices) throws Exception {
-        transaction(() -> {
-            State current = state();
-            Pending pending = current.pending();
-            if (pending == null || !operationId.equals(pending.id())) return null;
-            JSONObject request = new JSONObject(pending.request().toString());
-            request.put("operationId", UUID.randomUUID().toString());
-            request.remove("resolution");
-            if (pending.version() == current.change()) {
-                request.put("resolution", new JSONObject().put("revision", revision).put("choices", choices));
-            } else {
-                request.put("snapshot", snapshot());
-            }
-            database.execSQL("UPDATE sync_workspace SET pending = ?, pending_version = ? WHERE id = 1",
-                new Object[]{request.toString(), current.change()});
-            return null;
-        });
+        prepareOutbox(operationId, revision, choices.toString());
     }
 
     void acknowledge(Pending pending, long revision, JSONObject remote) throws Exception {

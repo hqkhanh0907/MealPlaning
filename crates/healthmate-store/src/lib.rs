@@ -11,6 +11,7 @@ pub mod meals;
 pub mod profile;
 mod query;
 mod schema;
+pub mod workspace_outbox;
 mod write;
 
 pub use catalog::{seed_catalog, seed_catalog_in};
