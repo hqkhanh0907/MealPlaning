@@ -9,7 +9,7 @@ interface Binding {
 export interface UndoReceipt {
   binding?: Binding;
 }
-type Confirmation = 'binding' | 'empty-receipt' | UndoReceipt;
+type Confirmation = 'binding' | 'empty-receipt' | 'meal-count' | UndoReceipt;
 export interface DataPort<C> {
   binding(params: { ownerId: string }): Promise<Binding>;
   apply(options: Binding & { command: C }): Promise<Binding & { value: unknown }>;
@@ -79,6 +79,9 @@ export async function accountData<T, C>(
   if (!same(reply) || !Object.hasOwn(reply, 'value')) throw Error(label + ' account changed.');
   if (confirmation === 'empty-receipt') {
     if (reply.value !== null) throw Error(label + ' returned an invalid write receipt.');
+    return { native: true, value: reply.value as T };
+  }
+  if (scope === 'meals' && confirmation === 'meal-count') {
     return { native: true, value: reply.value as T };
   }
   let confirmed: Binding;

@@ -14,6 +14,12 @@ pub fn execute(
 ) -> Result<Value> {
     if matches!(
         command["op"].as_str(),
+        Some("getCopySource" | "replaceDatePlan" | "copyDayIntoEmpty" | "copyPreviousWeek")
+    ) {
+        return crate::meal_copy::execute(directory, owner, database, command, before_write);
+    }
+    if matches!(
+        command["op"].as_str(),
         Some("deletePlannedDish" | "restorePlannedDish" | "movePlannedDish")
     ) {
         return crate::meal_edit::execute(directory, owner, database, command, before_write);

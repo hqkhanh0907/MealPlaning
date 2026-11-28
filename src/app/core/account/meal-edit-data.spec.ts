@@ -87,6 +87,41 @@ describe('planned meal edits on Android', () => {
     expect(db.withTransaction).not.toHaveBeenCalled();
   });
 
+  it('uses committed copy counts once when the device cannot confirm the session again', async () => {
+    let readable = true;
+    binding.and.callFake(async () => {
+      if (!readable) throw Error('Binding reply lost.');
+      return bound;
+    });
+    apply.and.callFake(async () => {
+      readable = false;
+      return { ...bound, value: { copiedCount: 14, daysAffected: 7 } };
+    });
+    expect(await repo.copyPreviousWeek('2026-01-06', '2026-01-05')).toEqual({
+      copiedCount: 14,
+      daysAffected: 7,
+    });
+    expect(apply.calls.count()).toBe(1);
+    expect(binding.calls.count()).toBe(1);
+    expect(db.withTransaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid counts and rejects a copy after a session change', async () => {
+    apply.and.resolveTo({ ...bound, value: { copiedCount: 1, daysAffected: 8 } });
+    await expectAsync(repo.copyPreviousWeek('2026-01-06', '2026-01-05')).toBeRejectedWithError(
+      /invalid count/,
+    );
+    apply.and.callFake(async () => {
+      generation = 'two';
+      return { ...bound, value: 1 };
+    });
+    await expectAsync(repo.copyDayIntoEmpty('2026-01-05', '2026-01-06')).toBeRejectedWithError(
+      /account changed/,
+    );
+    expect(apply.calls.count()).toBe(2);
+    expect(db.withTransaction).not.toHaveBeenCalled();
+  });
+
   it('restores the deleted snapshot once when binding reads keep failing after commit', async () => {
     let stored: DeletedDishSnapshot | null = snapshot;
     let readable = true;

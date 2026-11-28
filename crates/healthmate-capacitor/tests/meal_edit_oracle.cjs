@@ -15,7 +15,8 @@ const { NATIVE_CALENDAR_READ } = app('./src/app/core/account/calendar-read.ts');
 
 function original(name, dependencies = {}) {
   const file = 'src/app/core/repositories/' + name + '.ts';
-  const revision = process.env.MEAL_EDIT_ORACLE_REVISION;
+  const revision =
+    process.argv[3] === '--copy-native' ? null : process.env.MEAL_EDIT_ORACLE_REVISION;
   if (!revision) return app('./' + file);
   const ts = app('typescript');
   const source = execFileSync('git', ['-C', root, 'show', revision + ':' + file], {
@@ -51,10 +52,63 @@ async function main() {
   let guards = 0,
     pending = 0;
   db.scheduleWorkspace = async (g) => (g ? guards++ : pending++);
+  const native = process.argv[3] === '--copy-native';
+  const calls = [];
+  const accountProviders = [];
+  if (native) {
+    app('@capacitor/core').Capacitor.getPlatform = () => 'android';
+    const { AccountSession } = app('./src/app/core/account/account-session.ts');
+    const { MealLogData, MEAL_LOG_PORT } = app('./src/app/core/account/meal-log-data.ts');
+    const owner = { id: 'aaaaaaaaaaaaaaa' };
+    const bound = { ownerId: owner.id, generation: 'fixture', reason: '' };
+    accountProviders.push(
+      MealLogData,
+      {
+        provide: AccountSession,
+        useValue: {
+          current: () => owner,
+          dataBinding: () => 'fixture',
+          nativeGeneration: () => 'fixture',
+        },
+      },
+      {
+        provide: MEAL_LOG_PORT,
+        useValue: {
+          binding: async () => bound,
+          apply: async ({ command }) => {
+            calls.push(command.op);
+            const output = execFileSync(
+              process.env.MEAL_COPY_RUNNER,
+              ['--exact', 'dispatch_fixture_command', '--ignored', '--nocapture'],
+              {
+                env: {
+                  ...process.env,
+                  MEAL_COPY_DIR: dirname(process.argv[2]),
+                  MEAL_COPY_COMMAND: JSON.stringify(command),
+                },
+                encoding: 'utf8',
+              },
+            );
+            const reply = JSON.parse(
+              output
+                .split('\n')
+                .find((line) => line.startsWith('REPLY '))
+                .slice(6),
+            );
+            guards += reply.guards;
+            if (reply.error) throw Error(reply.error);
+            if (reply.result.changed) pending++;
+            return { ...bound, value: reply.result.value };
+          },
+        },
+      },
+    );
+  }
   const day = original('day-plan.repository');
   const dish = original('planned-dish.repository', { './day-plan.repository': day });
   const injector = Injector.create({
     providers: [
+      ...accountProviders,
       { provide: Database, useValue: db },
       { provide: NATIVE_CALENDAR_READ, useValue: async () => null },
       { provide: day.DayPlanRepository, useClass: day.DayPlanRepository },
@@ -63,7 +117,19 @@ async function main() {
   const repo = runInInjectionContext(injector, () => new dish.PlannedDishRepository());
   const rows = () => sql.prepare('SELECT * FROM planned_dish ORDER BY rowid').all();
   const version = () => sql.prepare('SELECT change_version AS v FROM sync_workspace').get().v;
-  if (process.argv[3] === '--copy-reference') {
+  if (native || process.argv[3] === '--copy-reference') {
+    const generated = new Map();
+    const samples = [];
+    function stable(key, value) {
+      if (typeof value !== 'string') return value;
+      if (/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(value)) {
+        if (!generated.has(value)) generated.set(value, 'generated-' + generated.size);
+        return generated.get(value);
+      }
+      if (key === 'created_at' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value))
+        return 'sqlite-now';
+      return value;
+    }
     async function round(name, target, invoke, check) {
       const before = version();
       guards = 0;
@@ -80,6 +146,17 @@ async function main() {
         )
         .all(target);
       check({ result, error, stored, delta: version() - before, guards, pending });
+      const tables = ['day_plan', 'meal_slot', 'planned_dish'].map((table) =>
+        sql.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all(),
+      );
+      samples.push(
+        JSON.parse(
+          JSON.stringify(
+            { name, tables, result, error, guards, pending, delta: version() - before },
+            stable,
+          ),
+        ),
+      );
       return name;
     }
     const passed = [];
@@ -301,10 +378,21 @@ async function main() {
       ),
     );
     assert.equal(passed.length, 13);
+    if (native) {
+      for (const op of [
+        'getCopySource',
+        'copyDayIntoEmpty',
+        'copyPreviousWeek',
+        'replaceDatePlan',
+      ]) {
+        assert.ok(calls.includes(op), 'Android repository never called ' + op);
+      }
+    }
+    process.stdout.write(JSON.stringify(samples));
     sql.close();
     return;
   }
-  const { steps, native } = JSON.parse(readFileSync(0, 'utf8'));
+  const { steps, native: expected } = JSON.parse(readFileSync(0, 'utf8'));
   const history = [];
   for (const step of steps) {
     if (step.sql) sql.exec(step.sql);
@@ -327,9 +415,9 @@ async function main() {
     }
     history.push({ value, error, rows: rows(), delta: version() - before, guards, pending });
   }
-  assert.equal(native.length, steps.length);
+  assert.equal(expected.length, steps.length);
   history.forEach((entry, i) =>
-    assert.deepEqual(JSON.parse(JSON.stringify(entry)), native[i], steps[i].label),
+    assert.deepEqual(JSON.parse(JSON.stringify(entry)), expected[i], steps[i].label),
   );
   sql.close();
 }

@@ -6,6 +6,7 @@ pub mod fitness;
 pub mod management;
 pub mod photo;
 
+pub mod meal_copy;
 pub mod meal_edit;
 pub mod meal_plan;
 pub mod meals;

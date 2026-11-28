@@ -142,7 +142,8 @@ describe('Android meal planning', () => {
     });
   }
 
-  it('stops a copied meal before preparing another account’s day when the source read changes session', async () => {
+  it('stops a copied meal when a source read on the enclosing SQLite connection changes session', async () => {
+    db.hasActiveTransaction = true;
     db.getOne.and.callFake(async () => {
       active.set({ ...actor, id: 'bbbbbbbbbbbbbbb' });
       return dish;
@@ -151,6 +152,22 @@ describe('Android meal planning', () => {
       /account changed/i,
     );
     expect(apply).not.toHaveBeenCalled();
+  });
+
+  it('stops before preparing another account’s day when the native source read changes session', async () => {
+    apply.and.callFake(async () => {
+      const source = receipt(dish);
+      active.set({ ...actor, id: 'bbbbbbbbbbbbbbb' });
+      return source;
+    });
+    await expectAsync(dishes.copyToDate(dish.id, day.date, 'lunch')).toBeRejectedWithError(
+      /account changed/i,
+    );
+    expect(apply.calls.allArgs().map(([r]) => r.command)).toEqual([
+      { op: 'getCopySource', id: dish.id },
+    ]);
+    expect(db.getOne).not.toHaveBeenCalled();
+    expect(db.execute).not.toHaveBeenCalled();
   });
 
   it('stops after a committed day if a new sign-in takes over before append', async () => {

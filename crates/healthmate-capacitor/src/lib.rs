@@ -15,6 +15,7 @@ pub mod catalog_write;
 mod database_jni;
 #[cfg(target_os = "android")]
 mod groq;
+pub mod meal_copy;
 pub mod meal_edit;
 pub mod meal_log;
 pub mod meal_plan;

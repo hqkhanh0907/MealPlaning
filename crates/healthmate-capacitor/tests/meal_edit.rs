@@ -293,3 +293,101 @@ fn original_copy_and_replace_workflows_characterize_the_next_slice() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+#[test]
+#[ignore = "subprocess adapter for the Android repository comparison"]
+fn dispatch_fixture_command() {
+    let Ok(command) = std::env::var("MEAL_COPY_COMMAND") else {
+        return;
+    };
+    let directory = std::env::var("MEAL_COPY_DIR").unwrap();
+    let guards = Cell::new(0);
+    let command = serde_json::from_str(&command).unwrap();
+    let result =
+        healthmate_capacitor::meal_log::execute(Path::new(&directory), OWNER, DB, &command, || {
+            guards.set(guards.get() + 1);
+            Ok(())
+        });
+    let reply = match result {
+        Ok(result) => json!({"result": result, "guards": guards.get()}),
+        Err(error) => json!({"error": error.to_string(), "guards": guards.get()}),
+    };
+    println!("REPLY {reply}");
+}
+
+#[test]
+fn android_copy_and_replace_match_angular_after_every_operation() {
+    let tmp = tempfile::tempdir().unwrap();
+    drop(fixture(tmp.path()));
+    let path = tmp.path().join(format!("{DB}SQLite.db"));
+    let reference = tmp.path().join("oracle.db");
+    std::fs::copy(&path, &reference).unwrap();
+    let run = |path: &Path, mode: &str| -> Value {
+        let out = oracle()
+            .arg(path)
+            .arg(mode)
+            .env("MEAL_COPY_RUNNER", std::env::current_exe().unwrap())
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    let original = run(&reference, "--copy-reference");
+    let android = run(&path, "--copy-native");
+    assert_eq!(
+        original.as_array().unwrap().len(),
+        android.as_array().unwrap().len()
+    );
+    for (reference, candidate) in original
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(android.as_array().unwrap())
+    {
+        assert_eq!(reference, candidate, "{}", reference["name"]);
+    }
+}
+
+#[test]
+fn concurrent_copies_into_an_empty_day_schedule_once_and_noops_do_not_wait_for_writers() {
+    use healthmate_capacitor::meal_log;
+    use std::sync::{
+        Barrier,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let mut db = fixture(tmp.path());
+    let command = json!({"op":"copyDayIntoEmpty","from":"2026-01-05","to":"2026-01-06"});
+    let start = Barrier::new(2);
+    let guards = AtomicUsize::new(0);
+    let results = std::thread::scope(|scope| {
+        let run = || {
+            start.wait();
+            meal_log::execute(tmp.path(), OWNER, DB, &command, || {
+                guards.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            })
+            .unwrap()
+        };
+        let second = scope.spawn(run);
+        [run(), second.join().unwrap()]
+    });
+    assert_eq!(guards.load(Ordering::SeqCst), 1);
+    assert!(results.contains(&json!({"value":5,"changed":true})));
+    assert!(results.contains(&json!({"value":0,"changed":false})));
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .unwrap();
+    tx.execute("UPDATE planned_dish SET servings=2 WHERE id='first'", [])
+        .unwrap();
+    let no_change = meal_log::execute(tmp.path(), OWNER, DB, &command, || {
+        panic!("occupied target")
+    })
+    .unwrap();
+    assert_eq!(no_change, json!({"value":0,"changed":false}));
+    tx.rollback().unwrap();
+}

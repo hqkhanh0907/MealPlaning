@@ -10,7 +10,7 @@ Ngày 28/11/2026. Khanh đã chọn Capacitor + Leptos cho Android. Mốc Git l�
 |---|---|---|
 | Máy chủ | API, phiên, trang quản trị và SQLite chạy trong `healthmate-server`. Hai bộ test kiểm tài khoản mới và đồng bộ hai máy. | Nghiệm thu dùng database mới. |
 | Đăng nhập và thiết lập | Leptos mở màn Đăng nhập và trình tạo hồ sơ mới trên Android. Năm trạng thái của mỗi luồng đã đối chiếu trên thiết bị. | Angular chạy shell của các tài khoản đã có hồ sơ và các đường dự phòng. |
-| Tổng quan và Lịch ăn | Rust đọc dữ liệu theo tài khoản, tạo ngày, thêm món, đánh dấu đã ăn và sửa khẩu phần. Rust cũng xử lý gợi ý món cho bộ chọn. | Điều phối Tổng quan, thay kế hoạch cả ngày và sao chép lịch còn dùng TypeScript. |
+| Tổng quan và Lịch ăn | Rust điều phối lượt đọc, giữ nháp ảnh, dựng khung Tổng quan và chuẩn bị nhận xét. Rust cũng tạo ngày, thêm, ghi nhận, xóa, hoàn tác và chuyển món. | Angular còn khởi động các tab của tài khoản đã có hồ sơ. Tại `023cbad4`, TypeScript còn thay và sao chép kế hoạch ăn. |
 | Quản lý | Rust đọc, thêm, sửa và xóa nguyên liệu. Các ca nghiệm thu kiểm tìm kiếm tiếng Việt, UUID, tính theo 100 g và đổi phiên. | Phần chỉnh sửa công thức và một số hộp thoại còn dùng TypeScript. |
 | Tập luyện và Cài đặt | Rust đọc buổi, ghi hiệp, bỏ qua, hoàn tất và sửa số liệu lịch sử. APK đã kiểm sáu thao tác trên Android 17. | Tạo buổi, giáo án và một số hộp thoại vẫn dùng mã cũ. |
 | SQLite và đồng bộ | Rust khởi tạo SQLite của từng tài khoản. Khi xác nhận đến trễ, Rust hợp nhất các thay đổi trong giao dịch của Android. | Worker Java vẫn gửi yêu cầu và ghi trạng thái đồng bộ. |
@@ -36,6 +36,17 @@ Git theo dõi 272 tệp TypeScript dưới `src/` sau khi loại tệp spec, par
 | `src/app/features/fitness/leptos/fitness.routes.ts`, `src/app/features/fitness/leptos/history.page.ts`, `src/app/features/fitness/leptos/library.page.ts`, `src/app/features/fitness/leptos/picker.ts`, `src/app/features/fitness/leptos/plans.page.ts`, `src/app/features/fitness/leptos/renderer.ts`, `src/app/features/fitness/leptos/schedule.ts`, `src/app/features/fitness/leptos/session.page.ts`, `src/app/features/fitness/leptos/today.page.ts` | Các host gọi Leptos cho màn tập và hướng dẫn. Angular còn điều phối buổi, bản nháp hiệp, đồng hồ nghỉ và điều hướng. |
 | `src/app/features/settings/leptos/editor/editor.page.ts`, `src/app/features/settings/leptos/settings-devices.ts`, `src/app/features/settings/leptos/settings-renderer.ts`, `src/app/features/settings/leptos/settings-section.ts`, `src/app/features/settings/leptos/settings.page.ts`, `src/app/features/settings/leptos/settings.routes.ts` | Leptos vẽ các mục Cài đặt. Host Angular nối biểu mẫu, phiên thiết bị và điều hướng. |
 | `src/app/features/settings/leptos/settings.fixture.ts` | Fixture tạo dữ liệu Cài đặt cho phép đối chiếu hai giao diện. |
+
+## Các mô-đun bổ sung đến commit `023cbad4`
+
+Cùng phép đếm cho 276 tệp. Bốn tệp mới nối giao diện Android với Rust.
+
+| Tệp TypeScript | Vai trò hiện tại |
+|---|---|
+| `src/app/core/account/calendar-navigation.ts` | Chuyển ý định mở bộ chọn hoặc chọn một món cho Rust. Router chỉ giữ mã yêu cầu dùng một lần. |
+| `src/app/core/account/dashboard-photo-draft.ts` | Chuyển chỉnh sửa và trạng thái lưu của nháp ảnh sang Rust. Kho ảnh native giữ nội dung ảnh theo tài khoản. |
+| `src/app/core/account/dashboard-refresh.ts` | Nối lần đọc SQLite với bộ điều phối Rust. Rust bỏ kết quả của ngày hoặc phiên đã hết hiệu lực. |
+| `src/app/features/dashboard/leptos-elements.ts` | Đăng ký các thành phần Ionic cần cho khung Tổng quan do Leptos dựng. |
 
 ## Phạm vi kiểm kê ban đầu
 

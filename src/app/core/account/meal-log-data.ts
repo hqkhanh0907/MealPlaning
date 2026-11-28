@@ -13,7 +13,19 @@ export type MealLogCommand =
   | { op: 'addToDayMeal'; dayId: string; mealType: MealType; dishId: string; servings: number }
   | { op: 'deletePlannedDish'; id: string }
   | { op: 'restorePlannedDish'; snapshot: DeletedDishSnapshot }
+  | { op: 'getCopySource'; id: string }
+  | {
+      op: 'replaceDatePlan';
+      date: string;
+      items: readonly { mealType: MealType; dishId: string; servings: number }[];
+    }
+  | { op: 'copyDayIntoEmpty'; from: string; to: string }
+  | { op: 'copyPreviousWeek'; from: string[]; to: string[] }
   | { op: 'movePlannedDish'; id: string; slotId: string };
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
 
 const plugin = registerPlugin<DataPort<MealLogCommand>>('MealPlanMeals');
 export const MEAL_LOG_PORT = new InjectionToken<DataPort<MealLogCommand>>('MealPlanMeals', {
@@ -54,6 +66,10 @@ export class MealLogData {
       command.op === 'unmarkCompleted' ||
       command.op === 'editServings' ||
       command.op === 'movePlannedDish';
+    const count =
+      command.op === 'replaceDatePlan' ||
+      command.op === 'copyDayIntoEmpty' ||
+      command.op === 'copyPreviousWeek';
     const result = await writeAccountData(
       this.session,
       db,
@@ -61,10 +77,30 @@ export class MealLogData {
       'meals',
       command,
       local,
-      undo ?? (empty ? 'empty-receipt' : 'binding'),
+      undo ?? (count ? 'meal-count' : empty ? 'empty-receipt' : 'binding'),
     );
     if (undo && this.session.dataBinding() !== account) throw Error('Meals account changed.');
-    if (empty || (command.op === 'deletePlannedDish' && result === null)) return result;
+    if (count) {
+      if (command.op === 'copyPreviousWeek') {
+        if (
+          result &&
+          typeof result === 'object' &&
+          'copiedCount' in result &&
+          'daysAffected' in result &&
+          isCount(result.copiedCount) &&
+          isCount(result.daysAffected) &&
+          result.daysAffected <= 7 &&
+          result.daysAffected <= result.copiedCount
+        )
+          return result;
+      } else if (isCount(result)) return result;
+      throw Error('Meals returned an invalid count.');
+    }
+    if (
+      empty ||
+      ((command.op === 'deletePlannedDish' || command.op === 'getCopySource') && result === null)
+    )
+      return result;
     if (
       !result ||
       typeof result !== 'object' ||
@@ -74,8 +110,17 @@ export class MealLogData {
       throw Error('Meals returned an invalid row.');
     }
     if (
-      (command.op === 'deletePlannedDish' && result.id !== command.id) ||
+      ((command.op === 'deletePlannedDish' || command.op === 'getCopySource') &&
+        result.id !== command.id) ||
       (command.op === 'restorePlannedDish' && result.id !== command.snapshot.id)
+    )
+      throw Error('Meals returned an invalid row.');
+    if (
+      command.op === 'getCopySource' &&
+      (!('dish_id' in result) ||
+        typeof result.dish_id !== 'string' ||
+        !('servings' in result) ||
+        typeof result.servings !== 'number')
     )
       throw Error('Meals returned an invalid row.');
     if (undo && account && command.op === 'deletePlannedDish') {

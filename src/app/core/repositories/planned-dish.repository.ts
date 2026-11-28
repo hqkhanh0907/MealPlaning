@@ -290,7 +290,15 @@ export class PlannedDishRepository {
     if (items.length === 0) {
       return 0;
     }
+    return this.writeLog({ op: 'replaceDatePlan', date, items }, () =>
+      this.replaceDatePlanLocal(date, items),
+    );
+  }
 
+  private async replaceDatePlanLocal(
+    date: string,
+    items: readonly DateMealPlanItem[],
+  ): Promise<number> {
     let inserted = 0;
     await this.db.withTransaction(async () => {
       const targetDayPlan = await this.dayPlanRepository.getOrCreateForDate(date);
@@ -388,9 +396,9 @@ export class PlannedDishRepository {
     targetMealType: MealType,
   ): Promise<PlannedDish> {
     const guard = this.mealLog?.guard();
-    const source = await this.db.getOne<PlannedDish>('SELECT * FROM planned_dish WHERE id = ?', [
-      plannedDishId,
-    ]);
+    const source = await this.writeLog({ op: 'getCopySource', id: plannedDishId }, () =>
+      this.db.getOne<PlannedDish>('SELECT * FROM planned_dish WHERE id = ?', [plannedDishId]),
+    );
     guard?.();
     if (!source) {
       throw new Error(`planned_dish '${plannedDishId}' not found`);
@@ -439,6 +447,15 @@ export class PlannedDishRepository {
     if (prevDays.length !== 7 || currentDays.length !== 7) {
       throw new Error('Invalid week start date');
     }
+    return this.writeLog({ op: 'copyPreviousWeek', from: prevDays, to: currentDays }, () =>
+      this.copyWeekLocal(prevDays, currentDays),
+    );
+  }
+
+  private async copyWeekLocal(
+    prevDays: string[],
+    currentDays: string[],
+  ): Promise<{ copiedCount: number; daysAffected: number }> {
     let copiedCount = 0;
     const affectedDates = new Set<string>();
 
@@ -456,7 +473,9 @@ export class PlannedDishRepository {
   }
 
   copyDayIntoEmpty(prevDate: string, targetDate: string): Promise<number> {
-    return this.db.withTransaction(() => this.copyDay(prevDate, targetDate, 'empty-day'));
+    return this.writeLog({ op: 'copyDayIntoEmpty', from: prevDate, to: targetDate }, () =>
+      this.db.withTransaction(() => this.copyDay(prevDate, targetDate, 'empty-day')),
+    );
   }
 
   private async copyDay(
