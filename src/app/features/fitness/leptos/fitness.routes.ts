@@ -3,6 +3,7 @@ import type { Routes } from '@angular/router';
 import { WorkoutNavigation } from '../workout-navigation';
 import { loadFitness } from './renderer';
 import { dashboardDocument } from '../../dashboard/leptos/resident';
+import { standaloneFitnessHistoryEnabled } from './history-standalone/enabled';
 
 async function page(
   load: () => Promise<{ default: Type<unknown> }>,
@@ -60,10 +61,12 @@ export default [
       {
         path: 'history',
         loadComponent: () =>
-          page(
-            () => import('./history.page'),
-            () => import('../history/history.page'),
-          ),
+          standaloneFitnessHistoryEnabled && dashboardDocument.resident?.mountFitness
+            ? import('./retained-fitness.page').then((m) => m.default)
+            : page(
+                () => import('./history.page'),
+                () => import('../history/history.page'),
+              ),
       },
       { path: '', pathMatch: 'full', redirectTo: 'today' },
     ],

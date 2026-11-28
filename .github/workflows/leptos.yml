@@ -25,6 +25,7 @@ jobs:
       WORKOUT_MOVEMENT_ORACLE_REVISION: 9e08a46d2665c197c035cd9dfbd6c0500115dcde
       SYNC_CONTROLLER_ORACLE_REVISION: 367faac28f12fedbcb9a0b7ef82b18dcb87d4cfe
       FITNESS_REPOSITORY_ORACLE_REVISION: 367faac28f12fedbcb9a0b7ef82b18dcb87d4cfe
+      FITNESS_HISTORY_ORACLE_REVISION: 40a78411c2a018b64ac0d945de753bff429da689
     steps:
       - uses: actions/checkout@v4
       - name: Fetch the original Angular implementations used for comparison
@@ -33,7 +34,7 @@ jobs:
             "$MEAL_EDIT_ORACLE_REVISION" "$RECIPE_ORACLE_REVISION" \
             "$FITNESS_SESSION_ORACLE_REVISION" "$CALENDAR_HYDRATION_ORACLE_REVISION" \
             "$CALENDAR_PROPOSAL_ORACLE_REVISION" "$WORKOUT_START_ORACLE_REVISION" \
-            "$WORKOUT_MOVEMENT_ORACLE_REVISION" "$SYNC_CONTROLLER_ORACLE_REVISION" "$FITNESS_REPOSITORY_ORACLE_REVISION"
+            "$WORKOUT_MOVEMENT_ORACLE_REVISION" "$SYNC_CONTROLLER_ORACLE_REVISION" "$FITNESS_REPOSITORY_ORACLE_REVISION" "$FITNESS_HISTORY_ORACLE_REVISION"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -74,6 +75,7 @@ jobs:
           node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/calendar-startup.json" calendar
           node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/management-startup.json" management
           node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/fitness-startup.json" fitness
+          node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/fitness-history-startup.json" fitness-history
           node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/settings-startup.json" settings
           node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/management-editors-startup.json" management-editors
       - name: Verify account-scoped native reads

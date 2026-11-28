@@ -1,0 +1,20 @@
+@use 'sass:meta';
+
+[data-rust-startup='fitness-history'] {
+  @include meta.load-css('../../history/history.page');
+
+  [data-history-workouts],
+  [data-history-trend],
+  [data-history-details],
+  [data-history-replay] {
+    display: contents;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  &[data-history-host-navigation] [data-history-navigation] {
+    display: none;
+  }
+}

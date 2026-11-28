@@ -129,6 +129,9 @@ pub fn execute(
             before_write,
         );
     }
+    if crate::fitness_history::handles(op) {
+        return crate::fitness_history::execute(directory, owner, database, command, before_write);
+    }
     if crate::fitness_home::handles(op) {
         return crate::fitness_home::execute(directory, owner, database, command, before_write);
     }

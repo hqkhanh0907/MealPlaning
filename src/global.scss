@@ -14,6 +14,7 @@
 @use './app/features/calendar/leptos/standalone/calendar';
 @use './app/features/management/leptos/standalone/management';
 @use './app/features/fitness/leptos/standalone/fitness';
+@use './app/features/fitness/leptos/history-standalone/history';
 @use './app/features/settings/leptos/standalone/settings';
 @use './app/features/management/leptos/editors/ingredient';
 @use './app/features/management/leptos/editors/recipe';

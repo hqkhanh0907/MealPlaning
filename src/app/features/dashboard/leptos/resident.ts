@@ -1,8 +1,8 @@
 import type { CalendarEntry } from '../../../core/account/calendar-navigation';
 import type { CalendarPanel } from '../../calendar/leptos/standalone/panel';
 import type { UserProfile } from '../../../core/models/user-profile.model';
-import type { FitnessPanel } from '../../fitness/leptos/standalone/panel';
-import type { FitnessRoute } from '../../fitness/leptos/standalone/types';
+import type { TrainingPanel } from '../../fitness/leptos/training-panel';
+import type { TrainingRoute } from '../../fitness/leptos/document-route';
 import type { StandaloneSession } from './standalone-types';
 export type DashboardNavigation = (
   target: string,
@@ -22,11 +22,11 @@ export interface ResidentDashboard {
   leave(host: HTMLElement): void;
   mountFitness?: (
     host: HTMLElement,
-    route: FitnessRoute,
+    route: TrainingRoute,
     go: DashboardNavigation,
     stillWanted: () => boolean,
     refreshReminders: () => Promise<void>,
-  ) => Promise<FitnessPanel | null>;
+  ) => Promise<TrainingPanel | null>;
   dispose(): void;
 }
 export const dashboardDocument: { resident: ResidentDashboard | null } = { resident: null };

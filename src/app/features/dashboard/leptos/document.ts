@@ -8,9 +8,16 @@ import { dashboardDocument, type DashboardNavigation } from './resident';
 import type { UserProfile } from '../../../core/models/user-profile.model';
 import { App } from '@capacitor/app';
 import type { AccountReply } from '../../../core/account/account-auth-port';
-import { documentWorkoutRoute } from '../../fitness/leptos/document-route';
-import type { FitnessPanel, openFitnessPanel } from '../../fitness/leptos/standalone/panel';
-import type { FitnessModule, FitnessRoute } from '../../fitness/leptos/standalone/types';
+import {
+  documentWorkoutRoute,
+  workoutAliasRedirect,
+  type TrainingRoute,
+} from '../../fitness/leptos/document-route';
+import type {
+  TrainingModule,
+  TrainingPanel,
+  openTrainingPanel,
+} from '../../fitness/leptos/training-panel';
 import type { openSettingsPanel } from '../../settings/leptos/standalone/panel';
 import { SettingsLayer } from '../../settings/leptos/standalone/document-layer';
 import { settingsRoute } from '../../settings/leptos/standalone/route';
@@ -60,7 +67,7 @@ export async function openDashboardDocument(
   prepare: Prepare,
   createCalendar?: typeof openCalendarPanel,
   createManagement?: typeof createManagementPanel,
-  createFitness?: (...args: Parameters<typeof openFitnessPanel>) => Promise<FitnessPanel>,
+  createFitness?: (...args: Parameters<typeof openTrainingPanel>) => Promise<TrainingPanel>,
   createSettings?: typeof openSettingsPanel,
   EditorLayer?: typeof ManagementEditorLayer,
 ): Promise<{ visible(): void; free(): void }> {
@@ -75,9 +82,9 @@ export async function openDashboardDocument(
   let calendar: CalendarPanel | undefined;
   let management: ManagementPanel | undefined;
   let loadingManagement: Promise<ManagementPanel> | undefined;
-  let fitness: FitnessPanel | undefined;
-  let loadingFitness: Promise<FitnessPanel> | undefined;
-  let fitnessRoute: FitnessRoute = documentWorkoutRoute(location.pathname) ?? '/training/today';
+  let fitness: TrainingPanel | undefined;
+  let loadingFitness: Promise<TrainingPanel> | undefined;
+  let fitnessRoute: TrainingRoute = documentWorkoutRoute(location.pathname) ?? '/training/today';
   let fitnessOrigin = '/tabs/dashboard';
   let navigationVersion = 0;
   let mountedDashboard: HTMLElement | undefined;
@@ -195,7 +202,7 @@ export async function openDashboardDocument(
   const reset = (): void => {
     if (!live) return;
     for (const el of document.querySelectorAll(
-      '[data-rust-startup=dashboard],[data-rust-startup=calendar],[data-rust-startup=management],[data-rust-startup=fitness],[data-rust-startup=settings],[data-rust-management-editor]',
+      '[data-rust-startup=dashboard],[data-rust-startup=calendar],[data-rust-startup=management],[data-rust-startup=fitness],[data-rust-startup=fitness-history],[data-rust-startup=settings],[data-rust-management-editor]',
     ))
       el.setAttribute('hidden', '');
     queueMicrotask(() => {
@@ -217,7 +224,8 @@ export async function openDashboardDocument(
       return false;
     }
     if (transferring || version !== navigationVersion) return false;
-    const path = target.split(/[?#]/, 1)[0].replace(/\/$/, '');
+    const alias = createFitness ? workoutAliasRedirect(target) : null;
+    const path = alias ?? target.split(/[?#]/, 1)[0].replace(/\/$/, '');
     const kind = settingsRoute(path);
     const wasSettings = !!settings?.activeUrl;
     const wasEditor = !!editors?.activeUrl;
@@ -234,6 +242,10 @@ export async function openDashboardDocument(
           return true;
         }
       }
+    }
+    if (alias && standalone) {
+      target = alias;
+      if (alreadyMoved) history.replaceState(history.state, '', target);
     }
     if (standalone && editors && wasEditor && !isEditor) {
       editors.close();
@@ -529,11 +541,11 @@ export async function openDashboardDocument(
     }
     return route(path, null, false, true);
   };
-  const ensureFitness = async (): Promise<FitnessPanel | undefined> => {
+  const ensureFitness = async (): Promise<TrainingPanel | undefined> => {
     if (!createFitness) return;
     if (!fitness) {
       loadingFitness ??= createFitness(
-        wasm as StandaloneModule & FitnessModule,
+        wasm as StandaloneModule & TrainingModule,
         {
           ownerId: actor.id,
           generation: actor.generation,
@@ -794,7 +806,9 @@ export async function openDashboardDocument(
       (settings && settingsRoute(location.pathname)) ||
       (editors && managementEditorRoute(location.href));
     const initialRoute = isPushed ? location.pathname : activePath();
-    if (location.pathname !== initialRoute)
+    const alias = createFitness ? workoutAliasRedirect(location.pathname) : null;
+    if (alias) history.replaceState(history.state, '', alias);
+    else if (location.pathname !== initialRoute)
       history.replaceState(history.state, '', initialRoute + location.search + location.hash);
     await mountCold();
     runtime?.start();

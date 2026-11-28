@@ -172,6 +172,19 @@ try {
   } else if (process.argv[5] === 'settings') {
     const { settingsStartup } = await import('./settings-startup.mjs');
     await settingsStartup({ cdp, ev, visible, click, textClick, wait, origin, angular, report });
+  } else if (process.argv[5] === 'fitness-history') {
+    const { fitnessHistoryStartup } = await import('./fitness-history-startup.mjs');
+    await fitnessHistoryStartup({
+      cdp,
+      ev,
+      visible,
+      click,
+      textClick,
+      wait,
+      origin,
+      angular,
+      report,
+    });
   } else if (process.argv[5] === 'fitness') {
     const { fitnessStartup } = await import('./fitness-startup.mjs');
     await fitnessStartup({ cdp, ev, visible, click, textClick, wait, origin, angular, report });

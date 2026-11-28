@@ -79,8 +79,8 @@ export async function fitnessStartup({ cdp, ev, visible, click, wait, origin, an
   report.fitnessOrigin = true;
   await click('[data-testid=tab-fitness]');
   await wait(() => visible(today + '[data-fit-nav]'), 'training routes again');
-  await click(today + '[data-testid=workout-tab-history]');
-  await wait(() => visible('app-leptos-workout-history'), 'secondary history loads Ionic');
+  await click(today + '[data-testid=workout-tab-plans]');
+  await wait(() => visible('app-leptos-workout-plans'), 'secondary plans open in Ionic');
   assert.equal(await ev("!!document.querySelector('[ng-version]')"), true);
   await click('ion-tabs [data-testid=workout-tab-today]');
   await wait(

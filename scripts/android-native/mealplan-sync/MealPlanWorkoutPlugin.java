@@ -14,6 +14,7 @@ public final class MealPlanWorkoutPlugin extends AccountDatabaseBridge {
             case "cancelSession", "undoCancel", "removeExerciseFromSession", "deleteSet", "workoutSessionStatus" -> true;
             case "fitnessHome", "seedFitnessExercises", "seedFitnessPlans", "fitnessPlaces", "saveFitnessPlace" -> true;
             case "fitnessDefaultPlace", "fitnessLastSets" -> true;
+            case "fitnessHistoryList", "fitnessHistoryTrend", "deleteHistorySession" -> true;
             case "addSet", "skipSet", "completeSession", "reviseCompletedSet", "getSession", "getActiveSession" -> true;
             case "previewMovements", "startGuidedSession", "startFreeSession", "startComposedSession", "replaySession" -> true;
             case "replaceMovement", "addExerciseToSession", "getWorkoutExercise" -> true;

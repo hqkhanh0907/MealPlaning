@@ -12,7 +12,7 @@ Ngày 28/11/2026. Khanh đã chọn Capacitor + Leptos cho Android. Mốc Git l�
 | Đăng nhập và thiết lập | Leptos mở màn Đăng nhập, tạo hồ sơ và mở Tổng quan cho tài khoản đã có hồ sơ. | Android bàn giao cho Angular khi người dùng đi sang các màn còn dùng host cũ. |
 | Tổng quan và Lịch ăn | Leptos mở trực tiếp cả hai tab. Rust điều khiển lịch ngày, tuần, ghi bữa, hoàn tác và sao chép. | TypeScript nối SQLite, Capacitor và hộp thoại Ionic. |
 | Quản lý | Leptos mở danh mục, lọc, tìm kiếm và điều khiển các hộp thoại xóa. Rust đọc và ghi nguyên liệu, công thức và liên kết. | Trình sửa món và nguyên liệu dùng Rust. TypeScript nối WebView, SQLite và bộ chọn Ionic. |
-| Tập luyện và Cài đặt | Leptos mở Hôm nay, Buổi tập, Cài đặt và bốn trình sửa hồ sơ. Rust điều phối lưu, đồng bộ và nhắc lịch. | Giáo án, thư viện và lịch sử còn dùng host Angular. |
+| Tập luyện và Cài đặt | Leptos mở Hôm nay, Buổi tập, Cài đặt và bốn trình sửa hồ sơ. Rust điều phối lưu, đồng bộ và nhắc lịch. | Lịch sử dùng bộ điều khiển Rust. Giáo án và thư viện còn dùng host Angular. |
 | SQLite và đồng bộ | Rust khởi tạo SQLite của từng tài khoản. Khi xác nhận đến trễ, Rust hợp nhất các thay đổi trong giao dịch của Android. | Worker Java vẫn gửi yêu cầu và ghi trạng thái đồng bộ. |
 | Lịch nhắc | Rust tính lịch và Capacitor giao cho Android. Sau reboot và mở khóa, hệ điều hành đã phát nhắc bữa tối và nhắc tuần trước khi mở ứng dụng. | Android giữ lịch, quyền và việc phát thông báo. |
 
@@ -150,6 +150,15 @@ Cây nguồn `215535ba` có 366 tệp TypeScript theo cùng bộ lọc. Lát nà
 | `src/app/features/management/leptos/editors/editor-database.ts`, `src/app/features/management/leptos/editors/ingredient-data.ts`, `src/app/features/management/leptos/editors/recipe-data.ts`, `src/app/features/management/leptos/editors/retained-changes.ts` | Nối lệnh Rust với tài khoản hiện tại và báo thay đổi sau khi SQLite ghi thành công. |
 | `src/app/features/management/leptos/editors/editor-host.ts`, `src/app/features/management/leptos/editors/editor-surface.ts`, `src/app/features/management/leptos/editors/entry.ts`, `src/app/features/management/leptos/editors/retained.page.ts` | Gắn biểu mẫu vào WebView khi mở trực tiếp hoặc khi Ionic đưa người dùng trở về. |
 | `src/app/features/management/leptos/editors/ingredient.ts`, `src/app/features/management/leptos/editors/recipe.ts` | Chuyển sự kiện biểu mẫu và phản hồi từ gợi ý món hoặc nguyên liệu tới Rust. |
+
+## Lịch sử tập luyện
+
+Cây nguồn `5b00a7d0` có 371 tệp TypeScript theo cùng bộ lọc. Lát này thêm 5 tệp. [Kế hoạch và phép đối chiếu](2026-11-29-rust-fitness-history-startup.md)
+
+| Tệp TypeScript | Vai trò |
+|---|---|
+| `src/app/features/fitness/leptos/history-standalone/enabled.ts`, `src/app/features/fitness/leptos/history-standalone/panel.ts`, `src/app/features/fitness/leptos/history-standalone/types.ts` | Nối lịch sử, biểu đồ, sửa hiệp, xóa buổi và tập lại với cùng tài khoản. |
+| `src/app/features/fitness/leptos/training-navigation.ts`, `src/app/features/fitness/leptos/training-panel.ts` | Tải màn Lịch sử khi mở và trả thao tác Back cho màn đang hiển thị. |
 
 ## Phạm vi kiểm kê ban đầu
 

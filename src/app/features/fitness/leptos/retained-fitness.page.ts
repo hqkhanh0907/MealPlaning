@@ -16,9 +16,8 @@ import { LocalDay } from '../../../core/stores/local-day';
 import { ProfileStore } from '../../../core/stores/profile.store';
 import { retainedDashboard, type ResidentDashboard } from '../../dashboard/leptos/resident';
 import { WorkoutNavigation } from '../workout-navigation';
-import type { FitnessPanel } from './standalone/panel';
-import type { FitnessRoute } from './standalone/types';
-import { documentWorkoutRoute } from './document-route';
+import type { TrainingPanel } from './training-navigation';
+import { documentWorkoutRoute, type TrainingRoute } from './document-route';
 
 @Component({
   selector: 'app-retained-fitness',
@@ -34,12 +33,11 @@ export default class RetainedFitnessPage {
   private readonly reminders = inject(ReminderCoordinator);
   private readonly profiles = inject(ProfileStore);
   private readonly localDay = inject(LocalDay);
-  private readonly route: FitnessRoute =
-    inject(ActivatedRoute).snapshot.routeConfig?.path === 'session'
-      ? '/training/session'
-      : '/training/today';
+  private readonly route: TrainingRoute =
+    documentWorkoutRoute('/training/' + inject(ActivatedRoute).snapshot.routeConfig?.path) ??
+    '/training/today';
   private owner: ResidentDashboard | null = null;
-  private panel: FitnessPanel | null = null;
+  private panel: TrainingPanel | null = null;
   private surface?: HTMLElement;
   private rendered = false;
   private visible = true;

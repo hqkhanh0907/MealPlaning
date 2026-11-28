@@ -40,7 +40,7 @@ export async function enterDashboard(
       : undefined,
     standaloneFitnessEnabled
       ? async (...args) =>
-          (await import('../../fitness/leptos/standalone/panel')).openFitnessPanel(...args)
+          (await import('../../fitness/leptos/training-panel')).openTrainingPanel(...args)
       : undefined,
     standaloneSettingsEnabled
       ? async (...args) =>

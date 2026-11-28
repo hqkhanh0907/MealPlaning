@@ -1,0 +1,147 @@
+<ion-header translucent="true">
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-button data-history-action="back" aria-label="Quay lại" data-testid="workout-back">
+        <ion-icon slot="icon-only" name="arrow-back-outline" aria-hidden="true"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+    <ion-title>Lịch sử tập luyện</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content fullscreen="true" class="history-content">
+  <div class="state-block" data-history-loading role="status">
+    <ion-spinner name="dots" aria-hidden="true"></ion-spinner>
+    <p>Đang tải lịch sử…</p>
+  </div>
+  <div class="state-block state-block--error" data-history-error hidden>
+    <p role="alert"></p>
+    <ion-button fill="outline" data-history-action="retry">Thử lại</ion-button>
+  </div>
+  <div class="state-block state-block--empty" data-history-empty hidden>
+    <ion-icon name="list-outline" aria-hidden="true"></ion-icon>
+    <h2>Chưa có buổi tập nào</h2>
+    <p>Hoàn thành một buổi tập để xem lại các hiệp đã ghi.</p>
+  </div>
+  <div data-history-workouts hidden>
+    <div data-history-trend></div>
+    <p data-history-replay-error role="alert" hidden></p>
+    <section class="history-list" aria-label="Các buổi tập đã hoàn thành"></section>
+  </div>
+</ion-content>
+
+<div class="apple-tab-bar" data-history-navigation>
+  <ion-tab-bar slot="bottom" selected-tab="history" aria-label="Tập luyện">
+    <ion-tab-button
+      tab="today"
+      href="/training/today"
+      data-history-action="navigate"
+      data-testid="workout-tab-today"
+    >
+      <ion-icon name="barbell-outline" aria-hidden="true"></ion-icon><ion-label>Hôm nay</ion-label>
+    </ion-tab-button>
+    <ion-tab-button
+      tab="plans"
+      href="/training/plans"
+      data-history-action="navigate"
+      data-testid="workout-tab-plans"
+    >
+      <ion-icon name="calendar-outline" aria-hidden="true"></ion-icon><ion-label>Giáo án</ion-label>
+    </ion-tab-button>
+    <ion-tab-button
+      tab="exercises"
+      href="/training/exercises"
+      data-history-action="navigate"
+      data-testid="workout-tab-exercises"
+    >
+      <ion-icon name="library-outline" aria-hidden="true"></ion-icon><ion-label>Bài tập</ion-label>
+    </ion-tab-button>
+    <ion-tab-button
+      tab="history"
+      href="/training/history"
+      data-history-action="navigate"
+      data-testid="workout-tab-history"
+      selected
+    >
+      <ion-icon name="time-outline" aria-hidden="true"></ion-icon><ion-label>Lịch sử</ion-label>
+    </ion-tab-button>
+  </ion-tab-bar>
+</div>
+
+<template data-history-template="week">
+  <header class="week-block__header">
+    <ion-icon name="calendar-outline" aria-hidden="true"></ion-icon>
+    <h2></h2>
+    <span class="week-block__count"></span>
+  </header>
+  <ul class="session-list"></ul>
+</template>
+
+<template data-history-template="session">
+  <details>
+    <summary class="session-card__summary"></summary>
+    <div class="session-card__details">
+      <div data-history-details></div>
+      <div data-history-replay></div>
+      <div class="session-delete" role="group" aria-label="Xóa buổi tập" hidden>
+        <p>Xóa buổi tập và các hiệp của buổi này khỏi lịch sử?</p>
+        <p class="session-action__error" role="alert" hidden></p>
+        <div class="session-action__buttons">
+          <ion-button fill="clear" aria-label="Hủy xóa buổi tập" data-history-action="clear">
+            Hủy
+          </ion-button>
+          <ion-button
+            color="danger"
+            aria-label="Xác nhận xóa buổi tập"
+            data-history-action="confirmDelete"
+          >
+            Xóa buổi tập
+          </ion-button>
+        </div>
+      </div>
+      <ion-button
+        class="session-card__delete"
+        fill="clear"
+        color="danger"
+        aria-label="Xóa buổi tập"
+        data-history-action="requestDelete"
+      >
+        Xóa buổi tập
+      </ion-button>
+    </div>
+  </details>
+</template>
+
+<template data-history-template="editor">
+  <div class="session-set-editor__fields">
+    <div class="input-wrapper">
+      <label class="input-label" for="history-set-weight"></label>
+      <input
+        id="history-set-weight"
+        class="input-native"
+        type="number"
+        inputmode="decimal"
+        min="0"
+        step="any"
+        data-history-input="editWeight"
+      />
+    </div>
+    <div class="input-wrapper">
+      <label class="input-label" for="history-set-amount"></label>
+      <input
+        id="history-set-amount"
+        class="input-native"
+        type="number"
+        inputmode="numeric"
+        min="1"
+        step="1"
+        data-history-input="editAmount"
+      />
+    </div>
+  </div>
+  <p class="session-action__error" role="alert" hidden></p>
+  <div class="session-action__buttons">
+    <ion-button fill="clear" data-history-action="clear">Hủy</ion-button>
+    <button type="submit" class="session-set-editor__save">Lưu thay đổi</button>
+  </div>
+</template>

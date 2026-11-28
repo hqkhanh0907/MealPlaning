@@ -13,10 +13,17 @@ pub fn weekly_volumes(db: &Connection, since: &str, through: &str) -> Result<Vec
 }
 
 pub fn progress_summary(db: &Connection, today: &str) -> Result<ProgressSummary> {
-    super::read_consistently(db, |db| progress_for_date(db, today))
+    super::read_consistently(db, |db| progress_for_date(db, today, false))
+}
+pub fn repository_progress_summary(db: &Connection, today: &str) -> Result<ProgressSummary> {
+    super::read_consistently(db, |db| progress_for_date(db, today, true))
 }
 
-fn progress_for_date(db: &Connection, today: &str) -> Result<ProgressSummary> {
+fn progress_for_date(
+    db: &Connection,
+    today: &str,
+    repository_order: bool,
+) -> Result<ProgressSummary> {
     let date = parse_local_date(today).ok_or_else(|| invalid("Ngày báo cáo không hợp lệ."))?;
     let monday = monday_of_week(date).ok_or_else(|| invalid("Ngày đầu tuần không hợp lệ."))?;
     let start =
@@ -57,6 +64,10 @@ fn progress_for_date(db: &Connection, today: &str) -> Result<ProgressSummary> {
             r.get::<_, f64>(0)
         })
         .optional()?;
-    progress::progress_summary(date, &sets, &weights, weight)
-        .ok_or_else(|| invalid("Ngày báo cáo không hợp lệ."))
+    let calculate = if repository_order {
+        progress::repository_progress_summary
+    } else {
+        progress::progress_summary
+    };
+    calculate(date, &sets, &weights, weight).ok_or_else(|| invalid("Ngày báo cáo không hợp lệ."))
 }

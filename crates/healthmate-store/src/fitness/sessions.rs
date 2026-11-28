@@ -581,6 +581,16 @@ pub fn remove_exercise_in(
 }
 pub fn delete_completed_session(db: &mut Connection, id: &str) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    delete_completed_session_in(&tx, id, || Ok(()))?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn delete_completed_session_in(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<bool> {
     let status: Option<String> = tx
         .query_row(
             "SELECT status FROM workout_session WHERE id=?1",
@@ -592,13 +602,14 @@ pub fn delete_completed_session(db: &mut Connection, id: &str) -> Result<()> {
         if status != "completed" {
             return Err(invalid("Chỉ xóa được buổi tập đã hoàn tất."));
         }
+        before_write()?;
         tx.execute("DELETE FROM workout_set WHERE workout_exercise_id IN (SELECT id FROM workout_exercise WHERE workout_session_id=?1)",[id])?;
         tx.execute(
             "DELETE FROM workout_exercise WHERE workout_session_id=?1",
             [id],
         )?;
         tx.execute("DELETE FROM workout_session WHERE id=?1", [id])?;
+        return Ok(true);
     }
-    tx.commit()?;
-    Ok(())
+    Ok(false)
 }

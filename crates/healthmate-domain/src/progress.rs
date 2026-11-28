@@ -86,6 +86,25 @@ pub fn progress_summary(
     weights: &[(NaiveDate, f64)],
     profile_weight: Option<f64>,
 ) -> Option<ProgressSummary> {
+    summary(today, sets, weights, profile_weight, false)
+}
+
+pub fn repository_progress_summary(
+    today: NaiveDate,
+    sets: &[ProgressSet],
+    weights: &[(NaiveDate, f64)],
+    profile_weight: Option<f64>,
+) -> Option<ProgressSummary> {
+    summary(today, sets, weights, profile_weight, true)
+}
+
+fn summary(
+    today: NaiveDate,
+    sets: &[ProgressSet],
+    weights: &[(NaiveDate, f64)],
+    profile_weight: Option<f64>,
+    repository_order: bool,
+) -> Option<ProgressSummary> {
     let monday = monday_of_week(today)?;
     let previous = add_calendar_days(monday, -7)?;
     let end = add_calendar_days(monday, 6)?;
@@ -134,10 +153,25 @@ pub fn progress_summary(
             volume,
         })
         .collect();
-    volume_by_muscle.sort_by(|a, b| b.volume.total_cmp(&a.volume));
+    let tie_order = |order: std::cmp::Ordering| {
+        if repository_order {
+            order.reverse()
+        } else {
+            order
+        }
+    };
+    volume_by_muscle.sort_by(|a, b| {
+        b.volume
+            .total_cmp(&a.volume)
+            .then_with(|| tie_order(a.muscle_group.cmp(&b.muscle_group)))
+    });
     volume_by_muscle.truncate(6);
     let mut strength: Vec<_> = lifts.into_values().collect();
-    strength.sort_by(|a, b| b.estimated_1rm.total_cmp(&a.estimated_1rm));
+    strength.sort_by(|a, b| {
+        b.estimated_1rm
+            .total_cmp(&a.estimated_1rm)
+            .then_with(|| tie_order(a.exercise_id.cmp(&b.exercise_id)))
+    });
     strength.truncate(5);
     for point in &mut strength {
         point.estimated_1rm = crate::js_round(point.estimated_1rm);

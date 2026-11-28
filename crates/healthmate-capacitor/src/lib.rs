@@ -13,6 +13,7 @@ pub mod catalog_read;
 pub mod catalog_write;
 #[cfg(target_os = "android")]
 mod database_jni;
+pub mod fitness_history;
 pub mod fitness_home;
 pub mod fitness_session_edit;
 #[cfg(target_os = "android")]

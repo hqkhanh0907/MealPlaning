@@ -9,6 +9,9 @@ export interface FitnessLease {
 export type FitnessCommand =
   | WorkoutCommand
   | { op: 'fitnessPlaces' }
+  | { op: 'fitnessHistoryList' }
+  | { op: 'fitnessHistoryTrend'; today: string }
+  | { op: 'deleteHistorySession'; id: string }
   | { op: 'fitnessDefaultPlace' }
   | { op: 'fitnessLastSets'; placeId: string | null }
   | {
@@ -49,6 +52,7 @@ export function openFitnessData(
       'recordCompletionNote',
       'confirmNextLoad',
       'deleteSet',
+      'deleteHistorySession',
       'removeExerciseFromSession',
       'undoCancel',
       'saveFitnessPlace',
