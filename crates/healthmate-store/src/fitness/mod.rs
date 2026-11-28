@@ -4,6 +4,7 @@ mod places;
 mod plans;
 mod progress;
 mod sessions;
+pub mod start;
 
 pub use catalog::{ensure_seed_exercises, list_exercises};
 pub use coaching::*;

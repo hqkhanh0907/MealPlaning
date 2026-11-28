@@ -149,19 +149,7 @@ pub(super) fn begin_session(
     create: impl FnOnce(&Connection, &str) -> Result<()>,
 ) -> Result<Value> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let existing: Option<String> = tx
-        .query_row(
-            "SELECT id FROM workout_session WHERE status='active' ORDER BY started_at DESC LIMIT 1",
-            [],
-            |r| r.get(0),
-        )
-        .optional()?;
-    let id = match existing {
-        Some(_) if require_new => {
-            return Err(invalid(
-                "Bạn đang có buổi tập khác. Hãy tiếp tục buổi đang tập.",
-            ));
-        }
+    let id = match super::start::reusable(&tx, require_new)? {
         Some(id) => id,
         None => {
             let id = Uuid::new_v4().to_string();
@@ -180,9 +168,17 @@ pub fn start_free_session(
     place_id: Option<&str>,
 ) -> Result<Value> {
     begin_session(db, false, |tx, id| {
-        tx.execute("INSERT INTO workout_session(id,date,training_day_name,mode,origin,place_id,started_at) VALUES(?1,?2,'Tập tự do','free','free',?3,?4)",
-            params![id,date,place_id,now_iso])?;
-        Ok(())
+        super::start::create_rows(
+            tx,
+            id,
+            super::start::Kind::Free,
+            super::start::Clock {
+                date,
+                iso: Some(now_iso),
+            },
+            place_id,
+            || Ok(()),
+        )
     })
 }
 pub fn add_exercise(

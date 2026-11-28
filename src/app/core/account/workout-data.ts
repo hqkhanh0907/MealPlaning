@@ -3,11 +3,27 @@ import { registerPlugin } from '@capacitor/core';
 import { AccountSession, type AccountIdentity } from './account-session';
 import { accountData, type DataPort, type DataResult } from './bound-data';
 import type { WorkoutSetInput } from '../models/fitness-workout-set';
+import type { TrainingPlanExerciseDraft } from '../models/fitness.types';
+import type { WorkoutMovementSource, WorkoutVenuePreview } from '../models/workout-coaching';
+
+export type WorkoutStart =
+  | { op: 'startFreeSession' }
+  | { op: 'startGuidedSession'; dayId: string }
+  | { op: 'startComposedSession'; exercises: readonly (TrainingPlanExerciseDraft | string)[] }
+  | { op: 'replaySession'; sourceId: string };
+export type WorkoutBinding = () => AccountIdentity | null;
 
 type Measurements = Pick<WorkoutSetInput, 'weightKg' | 'reps'> & {
   durationSeconds?: number | null | 'invalid';
 };
 export type WorkoutCommand =
+  | (WorkoutStart & {
+      date: string;
+      now: string | null;
+      placeId: string | null;
+      preview?: WorkoutVenuePreview;
+    })
+  | { op: 'previewMovements'; sources: readonly WorkoutMovementSource[]; placeId: string | null }
   | { op: 'getActiveSession' }
   | { op: 'getSession'; sessionId: string }
   | { op: 'completeSession'; sessionId: string; now: string | null }
@@ -49,13 +65,22 @@ export class WorkoutData {
   private readonly port = inject(WORKOUT_PORT);
   private readonly account = inject(AccountSession);
   readonly current = this.account.current;
-  assertOwner(expected: AccountIdentity | null | undefined): void {
-    if (!expected) throw Error('Workout account required.');
-    if (this.current() !== expected) throw Error('Workout account changed.');
+  sessionStartBinding(): WorkoutBinding {
+    const owner = this.current(),
+      binding = this.account.dataBinding();
+    return () =>
+      this.account.dataBinding() === binding && this.current()?.id === owner?.id ? owner : null;
   }
-  run<T>(command: WorkoutCommand): Promise<DataResult<T>> {
+  assertOwner(
+    expected: AccountIdentity | null | undefined,
+    current: WorkoutBinding = this.current,
+  ): void {
+    if (!expected) throw Error('Workout account required.');
+    if (current() !== expected) throw Error('Workout account changed.');
+  }
+  run<T>(command: WorkoutCommand, current: WorkoutBinding = this.current): Promise<DataResult<T>> {
     return accountData<T, WorkoutCommand>(
-      this.current,
+      current,
       command,
       this.port,
       'workout',

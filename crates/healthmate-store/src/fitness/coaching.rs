@@ -1,5 +1,7 @@
 use super::{
-    invalid, list_places, one, rows,
+    invalid, one,
+    places::list_places_with_trim,
+    rows,
     sessions::{begin_session, move_detail, required_session},
 };
 use crate::Result;
@@ -7,7 +9,7 @@ use healthmate_domain::{
     fitness::{self, MovementSource, RecordedSet, VenuePreview},
     recommendation::expand_equipment,
 };
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -21,7 +23,7 @@ pub struct WorkoutVenuePreview {
     pub place_name: Option<String>,
 }
 
-fn movement(v: &Value) -> Result<MovementSource> {
+pub(super) fn movement(v: &Value) -> Result<MovementSource> {
     let id = v
         .as_str()
         .or_else(|| v["exerciseId"].as_str())
@@ -36,8 +38,40 @@ pub fn preview_movements(
     sources: &[Value],
     place_id: Option<&str>,
 ) -> Result<WorkoutVenuePreview> {
-    let place = if let Some(id) = place_id {
-        list_places(db)?.into_iter().find(|p| p.id == id)
+    preview_with(db, sources, place_id, PreviewFormat::Store)
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum PreviewFormat {
+    Store,
+    Repository(fn(&Value) -> String),
+}
+
+pub fn repository_preview_movements(
+    db: &Connection,
+    sources: &[Value],
+    place_id: Option<&str>,
+    stringify: fn(&Value) -> String,
+) -> Result<WorkoutVenuePreview> {
+    preview_with(db, sources, place_id, PreviewFormat::Repository(stringify))
+}
+
+fn preview_with(
+    db: &Connection,
+    sources: &[Value],
+    place_id: Option<&str>,
+    format: PreviewFormat,
+) -> Result<WorkoutVenuePreview> {
+    let (lookup, trim): (Option<&str>, fn(&str) -> &str) = match format {
+        PreviewFormat::Store => (place_id, str::trim),
+        PreviewFormat::Repository(_) => (place_id.filter(|s| !s.is_empty()), |s| {
+            s.trim_matches(|c: char| c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()))
+        }),
+    };
+    let place = if let Some(id) = lookup {
+        list_places_with_trim(db, trim)?
+            .into_iter()
+            .find(|p| p.id == id)
     } else {
         None
     };
@@ -45,14 +79,19 @@ pub fn preview_movements(
         .as_ref()
         .and_then(|p| p.equipment.clone())
         .map(|mut v| {
-            v.sort();
+            match format {
+                PreviewFormat::Store => v.sort(),
+                PreviewFormat::Repository(_) => {
+                    v.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()))
+                }
+            }
             v.dedup();
             v
         });
     let available = equipment.as_ref().map(|v| expand_equipment(v));
     let moves = sources.iter().map(movement).collect::<Result<Vec<_>>>()?;
     let mut rules = BTreeMap::new();
-    if place_id.is_some() && !moves.is_empty() {
+    if lookup.is_some() && !moves.is_empty() {
         let mut stmt=db.prepare("WITH rules AS (SELECT prior.original_exercise_id AS original,prior.exercise_id AS replacement,
             ROW_NUMBER() OVER (PARTITION BY prior.original_exercise_id ORDER BY s.started_at DESC,s.id DESC,prior.sort_order DESC,prior.id DESC) AS position
             FROM workout_exercise prior JOIN workout_session s ON s.id=prior.workout_session_id WHERE prior.use_at_place=1 AND s.place_id=?1
@@ -86,7 +125,10 @@ pub fn preview_movements(
                 })
             })
             .collect();
-        Some(serde_json::to_string(&vals)?)
+        Some(match format {
+            PreviewFormat::Store => serde_json::to_string(&vals)?,
+            PreviewFormat::Repository(stringify) => stringify(&serde_json::to_value(vals)?),
+        })
     } else {
         None
     };
@@ -100,15 +142,16 @@ pub fn preview_movements(
         },
     })
 }
-fn set_venue(
+pub(super) fn set_venue(
     db: &Connection,
     session: &str,
     place: Option<&str>,
     expected: Option<&WorkoutVenuePreview>,
+    format: PreviewFormat,
 ) -> Result<()> {
     let entries=rows(db,"SELECT id,exercise_id AS exerciseId,original_exercise_id AS originalExerciseId,planned_sets AS sets,planned_min AS repsMin,
         planned_max AS repsMax,planned_rest AS restSeconds,planned_notes AS notes FROM workout_exercise WHERE workout_session_id=?1 ORDER BY sort_order,id",[session])?;
-    let plan = preview_movements(db, &entries, place)?;
+    let plan = preview_with(db, &entries, place, format)?;
     if expected.is_some_and(|e| !fitness::same_venue_preview(&e.preview, &plan.preview)) {
         return Err(invalid(
             "Nơi tập hoặc bài thay thế đã đổi. Hãy xem lại buổi tập.",
@@ -138,20 +181,19 @@ pub fn start_guided_session(
     place: Option<&str>,
 ) -> Result<Value> {
     begin_session(db, false, |tx, id| {
-        let name: String = tx
-            .query_row(
-                "SELECT name FROM training_plan_day WHERE id=?1 AND is_rest_day=0",
-                [day],
-                |r| r.get(0),
-            )
-            .optional()?
-            .ok_or_else(|| invalid("Chọn một ngày có bài tập trong giáo án."))?;
-        tx.execute("INSERT INTO workout_session(id,date,training_plan_day_id,training_day_name,mode,origin,place_id,started_at)
-            VALUES(?1,?2,?3,?4,'guided','plan_day',?5,?6)",params![id,date,day,name,place,now_iso])?;
-        tx.execute("INSERT INTO workout_exercise(id,workout_session_id,exercise_id,sort_order,planned_sets,planned_min,planned_max,planned_rest,planned_notes)
-            SELECT ?1||':'||id,?1,exercise_id,sort_order,sets,reps_min,reps_max,rest_seconds,notes FROM planned_exercise WHERE training_plan_day_id=?2",params![id,day])?;
+        super::start::create_rows(
+            tx,
+            id,
+            super::start::Kind::Guided(day),
+            super::start::Clock {
+                date,
+                iso: Some(now_iso),
+            },
+            place,
+            || Ok(()),
+        )?;
         if place.is_some() {
-            set_venue(tx, id, place, None)?;
+            set_venue(tx, id, place, None, PreviewFormat::Store)?;
         }
         Ok(())
     })
@@ -168,19 +210,19 @@ pub fn start_composed_session(
         return Err(invalid("Buổi gợi ý cần có ít nhất một bài."));
     }
     begin_session(db, expected.is_some(), |tx, id| {
-        tx.execute(
-            "INSERT INTO workout_session(id,date,training_day_name,mode,origin,place_id,started_at)
-            VALUES(?1,?2,'Buổi gợi ý','free','composed',?3,?4)",
-            params![id, date, place, now_iso],
+        super::start::create_rows(
+            tx,
+            id,
+            super::start::Kind::Composed(exercises),
+            super::start::Clock {
+                date,
+                iso: Some(now_iso),
+            },
+            place,
+            || Ok(()),
         )?;
-        for (i, e) in exercises.iter().enumerate() {
-            let x = movement(e)?;
-            tx.execute("INSERT INTO workout_exercise(id,workout_session_id,exercise_id,sort_order,planned_sets,planned_min,planned_max,planned_rest,planned_notes)
-                VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![Uuid::new_v4().to_string(),id,x.exercise_id,i as i64,e["sets"].as_f64(),e["repsMin"].as_f64(),
-                    e["repsMax"].as_f64(),e["restSeconds"].as_f64(),e["notes"].as_str()])?;
-        }
         if place.is_some() || expected.is_some() {
-            set_venue(tx, id, place, expected)?;
+            set_venue(tx, id, place, expected, PreviewFormat::Store)?;
         }
         Ok(())
     })
@@ -194,28 +236,19 @@ pub fn replay_session(
     expected: Option<&WorkoutVenuePreview>,
 ) -> Result<Value> {
     begin_session(db, expected.is_some(), |tx, id| {
-        let changed=tx.execute("INSERT INTO workout_session(id,date,training_day_name,mode,origin,place_id,source_session_id,started_at)
-            SELECT ?1,?2,COALESCE(training_day_name,'Tập tự do'),'free',COALESCE(origin,'free'),?3,id,?4 FROM workout_session WHERE id=?5 AND mode='free' AND status='completed'",
-            params![id,date,place,now_iso,source])?;
-        if changed == 0 {
-            return Err(invalid(
-                "Chọn buổi tự do hoặc buổi gợi ý đã hoàn thành để tập lại.",
-            ));
-        }
-        for (i, x) in rows(
+        super::start::create_rows(
             tx,
-            "SELECT id FROM workout_exercise WHERE workout_session_id=?1 ORDER BY sort_order,id",
-            [source],
-        )?
-        .iter()
-        .enumerate()
-        {
-            tx.execute("INSERT INTO workout_exercise(id,workout_session_id,exercise_id,sort_order,planned_sets,planned_min,planned_max,planned_rest,planned_notes,original_exercise_id)
-                SELECT ?1,?2,exercise_id,?3,planned_sets,planned_min,planned_max,planned_rest,planned_notes,original_exercise_id FROM workout_exercise WHERE id=?4",
-                params![Uuid::new_v4().to_string(),id,i as i64,x["id"].as_str()])?;
-        }
+            id,
+            super::start::Kind::Replay(source),
+            super::start::Clock {
+                date,
+                iso: Some(now_iso),
+            },
+            place,
+            || Ok(()),
+        )?;
         if place.is_some() || expected.is_some() {
-            set_venue(tx, id, place, expected)?;
+            set_venue(tx, id, place, expected, PreviewFormat::Store)?;
         }
         Ok(())
     })

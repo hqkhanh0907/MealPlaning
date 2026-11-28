@@ -120,6 +120,15 @@ pub fn execute(
     before_write: impl FnOnce() -> healthmate_store::Result<()>,
 ) -> Result<Value, WorkoutError> {
     let op = field(command, "op")?;
+    if crate::workout_start::handles(op) {
+        return Ok(crate::workout_start::execute(
+            directory,
+            owner,
+            database,
+            command,
+            before_write,
+        )?);
+    }
     if matches!(op, "getSession" | "getActiveSession") {
         let session = if op == "getSession" {
             Some(field(command, "sessionId")?)

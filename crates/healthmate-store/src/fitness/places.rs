@@ -38,6 +38,12 @@ pub(super) fn set_pref(db: &Connection, key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 pub fn list_places(db: &Connection) -> Result<Vec<ExercisePlace>> {
+    list_places_with_trim(db, str::trim)
+}
+pub(super) fn list_places_with_trim(
+    db: &Connection,
+    trim: fn(&str) -> &str,
+) -> Result<Vec<ExercisePlace>> {
     let mut result = Vec::new();
     for (id, name) in DEFAULTS {
         let key = format!("{PREFIX}{id}");
@@ -52,7 +58,7 @@ pub fn list_places(db: &Connection) -> Result<Vec<ExercisePlace>> {
             let v: serde_json::Value = serde_json::from_str(&s).ok()?;
             v.get("equipment")?;
             let mut place: ExercisePlace = serde_json::from_value(v).ok()?;
-            place.name = place.name.trim().to_owned();
+            place.name = trim(&place.name).to_owned();
             (place.id == id && !place.name.is_empty()).then_some(place)
         });
         result.push(value.unwrap_or_else(|| ExercisePlace {

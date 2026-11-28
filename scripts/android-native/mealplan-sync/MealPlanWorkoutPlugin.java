@@ -12,6 +12,7 @@ public final class MealPlanWorkoutPlugin extends AccountDatabaseBridge {
     @Override protected boolean accepts(String op) {
         return switch (op) {
             case "addSet", "skipSet", "completeSession", "reviseCompletedSet", "getSession", "getActiveSession" -> true;
+            case "previewMovements", "startGuidedSession", "startFreeSession", "startComposedSession", "replaySession" -> true;
             default -> false;
         };
     }

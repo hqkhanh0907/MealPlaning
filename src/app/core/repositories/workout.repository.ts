@@ -1,6 +1,12 @@
 import { inject, Injectable } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
-import { WorkoutData, workoutWireInput, type WorkoutCommand } from '../account/workout-data';
+import {
+  WorkoutData,
+  workoutWireInput,
+  type WorkoutCommand,
+  type WorkoutBinding,
+  type WorkoutStart,
+} from '../account/workout-data';
 import { v4 as uuidv4 } from 'uuid';
 import { catalogEntry, catalogReviewedFacts } from '../models/exercise-catalog';
 import { expandEquipment } from '../models/exercise-discovery';
@@ -77,17 +83,18 @@ export class WorkoutRepository {
     command: () => WorkoutCommand,
     local: () => Promise<T>,
     write = false,
+    current: WorkoutBinding | undefined = this.native?.current,
   ): Promise<T> {
-    const owner = this.native?.current();
+    const owner = current?.();
     const run = async (): Promise<T> => {
-      this.native?.assertOwner(owner);
+      this.native?.assertOwner(owner, current);
       if (this.native && !this.db.hasActiveTransaction) {
-        const result = await this.native.run<T>(command());
-        this.native.assertOwner(owner);
+        const result = await this.native.run<T>(command(), current);
+        this.native.assertOwner(owner, current);
         if (result.native && (write || !this.db.hasActiveTransaction)) return result.value;
       }
       const result = await local();
-      this.native?.assertOwner(owner);
+      this.native?.assertOwner(owner, current);
       return result;
     };
     return write ? this.enqueue(run) : run();
@@ -113,7 +120,7 @@ export class WorkoutRepository {
     now = new Date(),
     placeId: string | null = null,
   ): Promise<WorkoutSessionDetail> {
-    return this.startSession(placeId, async (id) => {
+    return this.startSession({ op: 'startGuidedSession', dayId }, now, placeId, async (id) => {
       const day = await this.db.getOne<{ name: string }>(
         'SELECT name FROM training_plan_day WHERE id = ? AND is_rest_day = 0',
         [dayId],
@@ -139,7 +146,7 @@ export class WorkoutRepository {
     now = new Date(),
     placeId: string | null = null,
   ): Promise<WorkoutSessionDetail> {
-    return this.startSession(placeId, (id) =>
+    return this.startSession({ op: 'startFreeSession' }, now, placeId, (id) =>
       this.insertIndependent(id, now, placeId, 'free', 'Tập tự do', null),
     );
   }
@@ -152,6 +159,8 @@ export class WorkoutRepository {
   ): Promise<WorkoutSessionDetail> {
     if (!exercises.length) throw new Error('Buổi gợi ý cần có ít nhất một bài.');
     return this.startSession(
+      { op: 'startComposedSession', exercises },
+      now,
       placeId,
       async (id) => {
         await this.insertIndependent(id, now, placeId, 'composed', 'Buổi gợi ý', null);
@@ -186,6 +195,8 @@ export class WorkoutRepository {
     preview?: WorkoutVenuePreview,
   ): Promise<WorkoutSessionDetail> {
     return this.startSession(
+      { op: 'replaySession', sourceId },
+      now,
       placeId,
       async (id) => {
         const source = await this.db.getOne<{
@@ -239,29 +250,61 @@ export class WorkoutRepository {
   }
 
   private async startSession(
+    start: WorkoutStart,
+    now: Date,
     placeId: string | null,
     create: (id: string) => Promise<void>,
     preview?: WorkoutVenuePreview,
   ): Promise<WorkoutSessionDetail> {
-    const sessionId = await this.writeTransaction(async () => {
-      const active = await this.db.getOne<{ id: string }>(
-        "SELECT id FROM workout_session WHERE status = 'active' ORDER BY started_at DESC LIMIT 1",
-      );
-      if (active) {
-        if (preview) throw new Error('Bạn đang có buổi tập khác. Hãy tiếp tục buổi đang tập.');
-        return active.id;
-      }
-      const id = uuidv4();
-      await create(id);
-      if (placeId || preview) await this.applyPlaceReplacements(id, placeId, preview);
-      return id;
-    });
+    const binding = this.native?.sessionStartBinding();
+    const owner = binding?.();
+    const sessionId = await this.workoutData<string>(
+      () => ({
+        ...start,
+        placeId,
+        date: localIsoDate(now),
+        now: Number.isFinite(now.getTime()) ? now.toISOString() : null,
+        ...(preview ? { preview } : {}),
+      }),
+      () =>
+        this.db.withTransaction(async () => {
+          const active = await this.db.getOne<{ id: string }>(
+            "SELECT id FROM workout_session WHERE status = 'active' ORDER BY started_at DESC LIMIT 1",
+          );
+          if (active) {
+            if (preview) throw new Error('Bạn đang có buổi tập khác. Hãy tiếp tục buổi đang tập.');
+            return active.id;
+          }
+          const id = uuidv4();
+          await create(id);
+          if (placeId || preview) await this.applyPlaceReplacements(id, placeId, preview);
+          return id;
+        }),
+      true,
+      binding,
+    );
+    this.native?.assertOwner(owner, binding);
+    if (typeof sessionId !== 'string') throw new Error('Không đọc được buổi tập vừa mở.');
     const session = await this.getSession(sessionId);
+    this.native?.assertOwner(owner, binding);
     if (!session) throw new Error('Không đọc được buổi tập vừa mở.');
     return session;
   }
 
   async previewMovements(
+    sources: readonly WorkoutMovementSource[],
+    placeId: string | null,
+  ): Promise<WorkoutVenuePreview> {
+    const result = await this.workoutData<WorkoutVenuePreview>(
+      () => ({ op: 'previewMovements', sources, placeId }),
+      () => this.previewLocal(sources, placeId),
+      false,
+      this.native?.sessionStartBinding(),
+    );
+    return { ...result, prescriptionSnapshot: result.prescriptionSnapshot };
+  }
+
+  private async previewLocal(
     sources: readonly WorkoutMovementSource[],
     placeId: string | null,
   ): Promise<WorkoutVenuePreview> {
