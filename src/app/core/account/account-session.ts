@@ -35,6 +35,10 @@ export class AccountSession {
     native: boolean;
   } | null>(null);
   readonly current = computed(() => this.active()?.identity ?? null);
+  readonly nativeGeneration = computed(() => {
+    const active = this.active();
+    return active?.native ? active.generation : undefined;
+  });
   readonly dataBinding = computed(() => {
     const bound = this.active();
     return bound ? JSON.stringify([bound.identity.id, bound.generation]) : null;

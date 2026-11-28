@@ -25,7 +25,10 @@ describe('authenticated workout repository writes', () => {
       providers: [
         { provide: Database, useValue: db },
         { provide: ExercisePlaceRepository, useValue: {} },
-        { provide: AccountSession, useValue: { current: actor } },
+        {
+          provide: AccountSession,
+          useValue: { current: actor, nativeGeneration: () => bound.generation },
+        },
         { provide: WORKOUT_PORT, useValue: { binding, apply } },
       ],
     });

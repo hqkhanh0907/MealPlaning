@@ -18,7 +18,7 @@ describe('Native account profile data', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: Database, useValue: db },
-        { provide: AccountSession, useValue: { current } },
+        { provide: AccountSession, useValue: { current, nativeGeneration: () => 'g1' } },
         { provide: PROFILE_PORT, useValue: { binding, apply } },
       ],
     });
@@ -44,6 +44,21 @@ describe('Native account profile data', () => {
     expect(apply).toHaveBeenCalledTimes(4);
     expect(db.getOne).not.toHaveBeenCalled();
     expect(db.execute).not.toHaveBeenCalled();
+  });
+  it('rejects a binding from a later sign-in by the same owner before applying a command', async () => {
+    const apply = jasmine.createSpy('apply');
+    await expectAsync(
+      accountProfile(
+        () => owner,
+        { op: 'get' },
+        {
+          binding: async () => ({ ...bound, generation: 'later' }),
+          apply,
+        },
+        bound.generation,
+      ),
+    ).toBeRejectedWithError(/account changed/i);
+    expect(apply).not.toHaveBeenCalled();
   });
   it('uses the TypeScript route only for an absent component before the write', async () => {
     const fallback = { code: 'profile_native_unavailable' },

@@ -49,3 +49,5 @@ Android 17 đã chạy lại cả năm ca `AccountAuthVaultTest` sau khi sửa b
 APK ARM64 có SHA-256 `094e923367aa4baf3d759ae0fcd9fbf5e7a90b59d2645445b969e16232502ab1`. APK kiểm thử có SHA-256 `a3f4354b57419adf6326a796bb102078384015393a02ca61db04ed6fa2228a0d`. Chrome đạt cả 12 ca cho giao diện và điều phối tài khoản. Rust đạt sáu ca hợp đồng tài khoản. Một ca chạy cùng chín đầu vào qua Angular và Rust. Hai bên gửi cùng nội dung theo cùng thứ tự, rồi trả cùng định danh hoặc lỗi.
 
 Lần rà soát độc lập thứ hai đã kiểm lại thứ tự đăng xuất, đăng nhập lỗi và hai yêu cầu đổi tên. Kết quả trên thiết bị dùng tài khoản thử và máy chủ nội bộ.
+
+Nếu Android đã cấp phiên mới cho cùng người dùng, WebView có thể còn giữ phiên cũ. Lớp ghi dữ liệu so mã thế hệ trong WebView với mã do vault trả về trước khi gửi lệnh. Phép kiểm ép hai mã khác nhau và đếm số lệnh ghi. Kết quả yêu cầu là không có lệnh nào đến SQLite.

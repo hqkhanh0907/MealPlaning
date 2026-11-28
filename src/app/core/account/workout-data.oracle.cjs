@@ -169,7 +169,7 @@ void (async () => {
       WorkoutData,
       { provide: Database, useValue: { hasActiveTransaction: false } },
       { provide: ExercisePlaceRepository, useValue: {} },
-      { provide: AccountSession, useValue: { current: () => owner } },
+      { provide: AccountSession, useValue: { current: () => owner, nativeGeneration: () => bound.generation } },
       { provide: WORKOUT_PORT, useValue: bridge },
     ],
   });

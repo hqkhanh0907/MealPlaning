@@ -47,12 +47,19 @@ export function workoutWireInput<
 @Injectable({ providedIn: 'root' })
 export class WorkoutData {
   private readonly port = inject(WORKOUT_PORT);
-  readonly current = inject(AccountSession).current;
+  private readonly account = inject(AccountSession);
+  readonly current = this.account.current;
   assertOwner(expected: AccountIdentity | null | undefined): void {
     if (!expected) throw Error('Workout account required.');
     if (this.current() !== expected) throw Error('Workout account changed.');
   }
   run<T>(command: WorkoutCommand): Promise<DataResult<T>> {
-    return accountData<T, WorkoutCommand>(this.current, command, this.port, 'workout');
+    return accountData<T, WorkoutCommand>(
+      this.current,
+      command,
+      this.port,
+      'workout',
+      this.account.nativeGeneration(),
+    );
   }
 }

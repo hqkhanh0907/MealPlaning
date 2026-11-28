@@ -19,6 +19,7 @@ export async function accountData<T, C>(
   command: C,
   port: DataPort<C>,
   scope: 'profile' | 'workout',
+  expectedGeneration?: string,
 ): Promise<DataResult<T>> {
   const label = scope.charAt(0).toUpperCase() + scope.slice(1);
   const owner = current();
@@ -39,6 +40,7 @@ export async function accountData<T, C>(
   if (
     bound.ownerId !== owner.id ||
     !bound.generation ||
+    (expectedGeneration !== undefined && bound.generation !== expectedGeneration) ||
     typeof bound.reason !== 'string' ||
     bound.reason === 'session_revoked'
   )

@@ -22,7 +22,12 @@ export class ProfileData {
   private readonly port = inject(PROFILE_PORT);
   private readonly session = inject(AccountSession);
   run<T>(command: ProfileCommand): Promise<ProfileResult<T>> {
-    return accountProfile<T>(this.session.current, command, this.port);
+    return accountProfile<T>(
+      this.session.current,
+      command,
+      this.port,
+      this.session.nativeGeneration(),
+    );
   }
 }
 export type ProfileResult<T> = DataResult<T>;
@@ -30,6 +35,7 @@ export function accountProfile<T>(
   current: () => AccountIdentity | null,
   command: ProfileCommand,
   port: ProfilePort,
+  generation?: string,
 ): Promise<ProfileResult<T>> {
-  return accountData<T, ProfileCommand>(current, command, port, 'profile');
+  return accountData<T, ProfileCommand>(current, command, port, 'profile', generation);
 }
