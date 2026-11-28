@@ -79,76 +79,49 @@ fn invoke<E: Display>(
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_healthmate_ai_sync_MealPlanProfilePlugin_profileNative<'a>(
-    env: JNIEnv<'a>,
-    _: JClass<'a>,
-    directory: JString<'a>,
-    owner: JString<'a>,
-    database: JString<'a>,
-    command: JString<'a>,
-    guard: JObject<'a>,
-) -> jstring {
-    invoke(
-        env,
-        Arguments {
-            directory,
-            owner,
-            database,
-            command,
-            guard,
-        },
-        "profile",
-        |dir, owner, db, command, guard| {
-            crate::profile_data::execute(dir, owner, db, command, guard)
-        },
-    )
+macro_rules! account_database_entry {
+    ($symbol:ident, $scope:literal, $module:ident) => {
+        #[unsafe(no_mangle)]
+        pub extern "system" fn $symbol<'a>(
+            env: JNIEnv<'a>,
+            _: JClass<'a>,
+            directory: JString<'a>,
+            owner: JString<'a>,
+            database: JString<'a>,
+            command: JString<'a>,
+            guard: JObject<'a>,
+        ) -> jstring {
+            let args = Arguments {
+                directory,
+                owner,
+                database,
+                command,
+                guard,
+            };
+            invoke(env, args, $scope, |dir, owner, database, command, guard| {
+                crate::$module::execute(dir, owner, database, command, guard)
+            })
+        }
+    };
 }
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_healthmate_ai_sync_MealPlanWorkoutPlugin_workoutNative<'a>(
-    env: JNIEnv<'a>,
-    _: JClass<'a>,
-    directory: JString<'a>,
-    owner: JString<'a>,
-    database: JString<'a>,
-    command: JString<'a>,
-    guard: JObject<'a>,
-) -> jstring {
-    invoke(
-        env,
-        Arguments {
-            directory,
-            owner,
-            database,
-            command,
-            guard,
-        },
-        "workout",
-        |dir, owner, db, command, guard| {
-            crate::workout_data::execute(dir, owner, db, command, guard)
-        },
-    )
-}
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_healthmate_ai_sync_MealPlanSeedPlugin_seedNative<'a>(
-    env: JNIEnv<'a>,
-    _: JClass<'a>,
-    directory: JString<'a>,
-    owner: JString<'a>,
-    database: JString<'a>,
-    command: JString<'a>,
-    guard: JObject<'a>,
-) -> jstring {
-    invoke(
-        env,
-        Arguments {
-            directory,
-            owner,
-            database,
-            command,
-            guard,
-        },
-        "seed",
-        |dir, owner, db, command, guard| crate::seed_data::execute(dir, owner, db, command, guard),
-    )
-}
+
+account_database_entry!(
+    Java_com_healthmate_ai_sync_MealPlanProfilePlugin_profileNative,
+    "profile",
+    profile_data
+);
+account_database_entry!(
+    Java_com_healthmate_ai_sync_MealPlanWorkoutPlugin_workoutNative,
+    "workout",
+    workout_data
+);
+account_database_entry!(
+    Java_com_healthmate_ai_sync_MealPlanSeedPlugin_seedNative,
+    "seed",
+    seed_data
+);
+account_database_entry!(
+    Java_com_healthmate_ai_sync_MealPlanCatalogPlugin_catalogNative,
+    "catalog",
+    catalog_write
+);

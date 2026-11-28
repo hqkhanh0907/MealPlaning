@@ -10,6 +10,7 @@ mod android;
 pub mod bootstrap;
 pub mod calendar;
 pub mod catalog_read;
+pub mod catalog_write;
 #[cfg(target_os = "android")]
 mod database_jni;
 #[cfg(target_os = "android")]

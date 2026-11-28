@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { v4 as uuidv4 } from 'uuid';
 import { CatalogRead, type CatalogCommand, type CatalogValue } from '../account/catalog-read';
+import { CatalogWrite, type CatalogMutation } from '../account/catalog-write';
 import type { IngredientModel } from '../models/management.model';
 import { Database } from '../services/database/database';
 import { normalize as normalizeForMatch } from '../utils/fuzzy-match';
@@ -36,6 +37,11 @@ const INGREDIENT_UPDATE_COLUMNS = new Set<string>([
 export class IngredientRepository {
   private readonly db = inject(Database);
   private readonly native = Capacitor.getPlatform() === 'android' ? inject(CatalogRead) : null;
+  private readonly writer = Capacitor.getPlatform() === 'android' ? inject(CatalogWrite) : null;
+
+  private write<T>(command: CatalogMutation, local: () => Promise<T>): Promise<T> {
+    return this.writer ? this.writer.run(this.db, command, local) : local();
+  }
 
   private read<C extends CatalogCommand>(
     command: C,
@@ -147,6 +153,10 @@ export class IngredientRepository {
 
   async insert(data: CreateIngredientInput): Promise<IngredientListItem> {
     const id = uuidv4();
+    return this.write({ op: 'insertIngredient', id, data }, () => this.insertLocal(id, data));
+  }
+
+  private async insertLocal(id: string, data: CreateIngredientInput): Promise<IngredientListItem> {
     await this.db.execute(
       `INSERT INTO ingredient (
         id, name, category, calories, protein, carbs, fat, fiber, source
@@ -168,6 +178,10 @@ export class IngredientRepository {
   }
 
   async update(id: string, data: UpdateIngredientInput): Promise<void> {
+    await this.write({ op: 'updateIngredient', id, data }, () => this.updateLocal(id, data));
+  }
+
+  private async updateLocal(id: string, data: UpdateIngredientInput): Promise<void> {
     const existing = await this.getById(id);
     if (!existing) {
       throw new Error(`Ingredient '${id}' not found.`);
@@ -201,7 +215,9 @@ export class IngredientRepository {
   }
 
   async delete(id: string): Promise<void> {
-    await this.db.execute('DELETE FROM ingredient WHERE id = ?', [id]);
+    await this.write({ op: 'deleteIngredient', id }, () =>
+      this.db.execute('DELETE FROM ingredient WHERE id = ?', [id]),
+    );
   }
 
   async countDishReferences(id: string): Promise<number> {

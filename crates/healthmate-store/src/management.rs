@@ -52,6 +52,61 @@ pub fn save_ingredient(db: &Connection, id: Option<&str>, input: &Value) -> Resu
     Ok(id)
 }
 
+fn repository_ingredient(db: &Connection, id: &str) -> Result<Value> {
+    Ok(rows(db, "SELECT * FROM ingredient WHERE id=?1", [id])?
+        .pop()
+        .unwrap_or(Value::Null))
+}
+
+pub fn insert_repository_ingredient(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    input: &Value,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<Value> {
+    let input = input
+        .as_object()
+        .ok_or_else(|| Error::InvalidInput("Expected an object".into()))?;
+    let mut fields: serde_json::Map<_, _> = INGREDIENT
+        .iter()
+        .map(|&key| {
+            (
+                key.to_owned(),
+                input.get(key).cloned().unwrap_or(Value::Null),
+            )
+        })
+        .collect();
+    fields.insert("id".into(), json!(id));
+    before_write()?;
+    write::insert(tx, "ingredient", &fields)?;
+    repository_ingredient(tx, id)
+}
+
+pub fn update_repository_ingredient(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    input: &Value,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    if repository_ingredient(tx, id)?.is_null() {
+        return Err(Error::InvalidInput(format!("Ingredient '{id}' not found.")));
+    }
+    let mut fields = input
+        .as_object()
+        .ok_or_else(|| Error::InvalidInput("Expected an object".into()))?
+        .clone();
+    for field in fields.keys() {
+        if !INGREDIENT.contains(&field.as_str()) {
+            return Err(Error::InvalidInput(format!(
+                "IngredientRepository: update field '{field}' is not allowed."
+            )));
+        }
+    }
+    fields.insert("source".into(), json!("manual"));
+    before_write()?;
+    write::update(tx, "ingredient", id, &fields)
+}
+
 pub fn save_dish(
     db: &mut Connection,
     id: Option<&str>,

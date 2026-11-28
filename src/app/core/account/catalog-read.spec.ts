@@ -39,7 +39,10 @@ describe('authenticated ingredient reads', () => {
   function repository(db: unknown): IngredientRepository {
     TestBed.configureTestingModule({
       providers: [
-        { provide: AccountSession, useValue: { current } },
+        {
+          provide: AccountSession,
+          useValue: { current, dataBinding: () => current()?.id ?? null },
+        },
         { provide: Database, useValue: db },
         { provide: NATIVE_CATALOG_READ, useValue: native },
       ],

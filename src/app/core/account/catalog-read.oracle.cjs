@@ -17,6 +17,7 @@ const { NATIVE_CATALOG_READ, CatalogRead } = app(
   path.join(root, 'src/app/core/account/catalog-read.ts'),
 );
 const { IngredientStore } = app(path.join(root, 'src/app/core/stores/ingredient.store.ts'));
+const { CatalogWrite } = app(path.join(root, 'src/app/core/account/catalog-write.ts'));
 const db = new DatabaseSync(process.argv[2], { readOnly: true });
 const port = {
   query: async (sql, args = []) => db.prepare(sql).all(...args),
@@ -52,6 +53,7 @@ void (async () => {
   const android = ng.Injector.create({
     providers: [
       CatalogRead,
+      { provide: CatalogWrite, useValue: { run: () => assert.fail('unexpected catalog write') } },
       IngredientStore,
       IngredientRepository,
       { provide: AccountSession, useValue: { current: () => owner } },
