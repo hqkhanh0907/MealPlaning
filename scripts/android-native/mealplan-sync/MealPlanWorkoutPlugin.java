@@ -13,6 +13,8 @@ public final class MealPlanWorkoutPlugin extends AccountDatabaseBridge {
         return switch (op) {
             case "addSet", "skipSet", "completeSession", "reviseCompletedSet", "getSession", "getActiveSession" -> true;
             case "previewMovements", "startGuidedSession", "startFreeSession", "startComposedSession", "replaySession" -> true;
+            case "replaceMovement", "addExerciseToSession", "getWorkoutExercise" -> true;
+            case "recordCompletionNote", "confirmNextLoad", "completionSummary" -> true;
             default -> false;
         };
     }

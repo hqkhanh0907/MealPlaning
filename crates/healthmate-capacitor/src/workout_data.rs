@@ -39,7 +39,7 @@ impl From<rusqlite::Error> for WorkoutError {
     }
 }
 
-fn field<'a>(v: &'a Value, key: &str) -> Result<&'a str, WorkoutError> {
+pub(crate) fn field<'a>(v: &'a Value, key: &str) -> Result<&'a str, WorkoutError> {
     v[key]
         .as_str()
         .ok_or_else(|| WorkoutError::Invalid(format!("Expected workout field {key}.")))
@@ -120,6 +120,12 @@ pub fn execute(
     before_write: impl FnOnce() -> healthmate_store::Result<()>,
 ) -> Result<Value, WorkoutError> {
     let op = field(command, "op")?;
+    if crate::workout_review::handles(op) {
+        return crate::workout_review::execute(directory, owner, database, command, before_write);
+    }
+    if crate::workout_movement::handles(op) {
+        return crate::workout_movement::execute(directory, owner, database, command, before_write);
+    }
     if crate::workout_start::handles(op) {
         return Ok(crate::workout_start::execute(
             directory,

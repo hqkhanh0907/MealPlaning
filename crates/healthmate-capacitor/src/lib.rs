@@ -24,6 +24,8 @@ pub mod profile_data;
 pub mod seed_data;
 pub mod snapshot_merge;
 pub mod workout_data;
+pub mod workout_movement;
+pub mod workout_review;
 pub mod workout_start;
 pub mod workspace_outbox;
 

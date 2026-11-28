@@ -2,7 +2,7 @@ use super::{
     invalid, one,
     places::list_places_with_trim,
     rows,
-    sessions::{begin_session, move_detail, required_session},
+    sessions::{begin_session, move_detail_with, required_session, session_with},
 };
 use crate::Result;
 use healthmate_domain::{
@@ -64,9 +64,7 @@ fn preview_with(
 ) -> Result<WorkoutVenuePreview> {
     let (lookup, trim): (Option<&str>, fn(&str) -> &str) = match format {
         PreviewFormat::Store => (place_id, str::trim),
-        PreviewFormat::Repository(_) => (place_id.filter(|s| !s.is_empty()), |s| {
-            s.trim_matches(|c: char| c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()))
-        }),
+        PreviewFormat::Repository(_) => (place_id.filter(|s| !s.is_empty()), js_trim),
     };
     let place = if let Some(id) = lookup {
         list_places_with_trim(db, trim)?
@@ -260,7 +258,20 @@ pub fn replace_movement(
     at_place: bool,
 ) -> Result<Value> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let row=one(&tx,"SELECT we.workout_session_id,we.exercise_id,we.original_exercise_id,s.place_id FROM workout_exercise we JOIN workout_session s ON s.id=we.workout_session_id
+    let session = replace_movement_in(&tx, id, replacement, at_place, || Ok(()))?;
+    let result = required_session(&tx, &session)?;
+    tx.commit()?;
+    Ok(result)
+}
+
+pub fn replace_movement_in(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    replacement: &str,
+    at_place: bool,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<String> {
+    let row=one(tx,"SELECT we.workout_session_id,we.exercise_id,we.original_exercise_id,s.place_id FROM workout_exercise we JOIN workout_session s ON s.id=we.workout_session_id
         WHERE we.id=?1 AND s.status='active'",[id])?.filter(|v|v["exercise_id"]!=replacement && (!at_place||v["place_id"].as_str().is_some_and(|p|!p.is_empty())))
         .ok_or_else(||invalid("Kiểm tra bài và nơi tập trước khi đổi."))?;
     let session = row["workout_session_id"]
@@ -279,6 +290,7 @@ pub fn replace_movement(
         .as_str()
         .or_else(|| row["exercise_id"].as_str());
     let rule = at_place.then_some(1);
+    before_write()?;
     if count > 0 {
         tx.execute("INSERT INTO workout_exercise(id,workout_session_id,exercise_id,sort_order,original_exercise_id,use_at_place,planned_sets,planned_min,planned_max,planned_rest)
         SELECT ?1,workout_session_id,?2,(SELECT MAX(sort_order)+1 FROM workout_exercise WHERE workout_session_id=?3),?4,?5,MAX(0,planned_sets-?6),planned_min,planned_max,planned_rest FROM workout_exercise WHERE id=?7",
@@ -286,9 +298,7 @@ pub fn replace_movement(
     } else {
         tx.execute("UPDATE workout_exercise SET exercise_id=?1,original_exercise_id=?2,use_at_place=?3 WHERE id=?4",params![replacement,original,rule,id])?;
     }
-    let result = required_session(&tx, session)?;
-    tx.commit()?;
-    Ok(result)
+    Ok(session.to_owned())
 }
 pub fn last_sets(db: &Connection, place: Option<&str>) -> Result<Vec<Value>> {
     rows(db,"WITH entries AS (SELECT we.exercise_id,s.place_id,s.date,ws.weight_kg,ws.reps,ws.duration_seconds,we.next_weight_kg,
@@ -299,10 +309,29 @@ pub fn last_sets(db: &Connection, place: Option<&str>) -> Result<Vec<Value>> {
         SELECT exercise_id,place_id,date,weight_kg,reps,duration_seconds,next_weight_kg FROM entries WHERE position=1",[place])
 }
 pub fn record_completion_note(db: &Connection, id: &str, note: &str) -> Result<()> {
-    let note = note.trim();
+    write_completion_note(db, id, note.trim(), || Ok(()))
+}
+fn js_trim(s: &str) -> &str {
+    s.trim_matches(|c: char| c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()))
+}
+pub fn record_repository_note(
+    db: &rusqlite::Transaction<'_>,
+    id: &str,
+    note: &str,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    write_completion_note(db, id, js_trim(note), before_write)
+}
+fn write_completion_note(
+    db: &Connection,
+    id: &str,
+    note: &str,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<()> {
     if note.is_empty() || note.encode_utf16().count() > 300 {
         return Err(invalid("Ghi lý do trong 300 ký tự."));
     }
+    before_write()?;
     db.execute("UPDATE workout_exercise SET completion_note=?1 WHERE id=?2 AND workout_session_id IN(SELECT id FROM workout_session WHERE status='completed')",params![note,id])?;
     Ok(())
 }
@@ -327,35 +356,136 @@ fn progression(ex: &Value) -> Result<Option<f64>> {
 }
 pub fn confirm_next_load(db: &mut Connection, id: &str, kg: Option<f64>) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let ex = move_detail(&tx, id)?.ok_or_else(|| invalid("Không tìm thấy bài tập."))?;
+    confirm_load_in(&tx, id, kg, ReviewFormat::Store, || Ok(()))?;
+    tx.commit()?;
+    Ok(())
+}
+
+enum ReviewFormat {
+    Store,
+    Repository(BTreeMap<String, BTreeMap<&'static str, f64>>),
+}
+impl ReviewFormat {
+    fn read(&mut self, db: &Connection, sql: &str, id: &str) -> Result<Vec<Value>> {
+        let Self::Repository(infinities) = self else {
+            return rows(db, sql, [id]);
+        };
+        let mut stmt = db.prepare(sql)?;
+        Ok(stmt
+            .query_map([id], |row| {
+                let value = super::object(row)?;
+                // SQLite preserves infinity, while the public JSON projection represents it as null.
+                for key in [
+                    "planned_max",
+                    "planned_sets",
+                    "weight_kg",
+                    "reps",
+                    "duration_seconds",
+                ] {
+                    if value.get(key).is_some_and(Value::is_null)
+                        && let rusqlite::types::ValueRef::Real(number) = row.get_ref(key)?
+                        && number.is_infinite()
+                    {
+                        infinities
+                            .entry(row.get::<_, String>("id")?)
+                            .or_default()
+                            .insert(key, number);
+                    }
+                }
+                Ok(value)
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+    fn progression(&self, ex: &Value) -> Result<Option<f64>> {
+        let Self::Repository(infinities) = self else {
+            return progression(ex);
+        };
+        let number = |row: &Value, key: &str| {
+            row[key]
+                .as_f64()
+                .or_else(|| infinities.get(row["id"].as_str()?)?.get(key).copied())
+        };
+        let sets = ex["sets"]
+            .as_array()
+            .ok_or_else(|| invalid("Thiếu dữ liệu hiệp."))?;
+        Ok(fitness::numeric_progression_load(
+            ex["exercise_id"].as_str().unwrap_or_default(),
+            number(ex, "planned_max"),
+            number(ex, "planned_sets"),
+            sets.iter().map(|s| fitness::ProgressionSet {
+                weight_kg: number(s, "weight_kg").unwrap_or(f64::NAN),
+                reps: number(s, "reps").unwrap_or(f64::NAN),
+                logged_repetition: s["status"] == "logged"
+                    && s["legacy_unit_unknown"] == 0
+                    && s["duration_seconds"].is_null()
+                    && number(s, "duration_seconds").is_none(),
+                easy: s["effort"] == "easy",
+            }),
+        ))
+    }
+}
+pub fn confirm_repository_load(
+    db: &rusqlite::Transaction<'_>,
+    id: &str,
+    kg: Option<f64>,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    confirm_load_in(
+        db,
+        id,
+        kg,
+        ReviewFormat::Repository(BTreeMap::new()),
+        before_write,
+    )
+}
+fn confirm_load_in(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    kg: Option<f64>,
+    mut format: ReviewFormat,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    let ex = move_detail_with(id, |sql, id| format.read(tx, sql, id))?.ok_or_else(|| {
+        invalid(match format {
+            ReviewFormat::Store => "Không tìm thấy bài tập.",
+            ReviewFormat::Repository(_) => "Kiểm tra mức tăng và các hiệp đã ghi.",
+        })
+    })?;
     let completed: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM workout_session WHERE id=?1 AND status='completed')",
         [ex["workout_session_id"].as_str()],
         |r| r.get(0),
     )?;
-    if !fitness::valid_next_load(completed, progression(&ex)?, kg) {
+    if !fitness::valid_next_load(completed, format.progression(&ex)?, kg) {
         return Err(invalid("Kiểm tra mức tăng và các hiệp đã ghi."));
     }
+    before_write()?;
     tx.execute(
         "UPDATE workout_exercise SET next_weight_kg=?1 WHERE id=?2",
         params![kg, id],
     )?;
-    tx.commit()?;
     Ok(())
 }
 pub fn completion_summary(db: &Connection, id: &str) -> Result<Option<Value>> {
-    super::read_consistently(db, |db| completed_detail(db, id))
+    super::read_consistently(db, |db| completed_detail(db, id, ReviewFormat::Store))
 }
-
-fn completed_detail(db: &Connection, id: &str) -> Result<Option<Value>> {
-    let Some(mut session) = super::get_session(db, id)? else {
+pub fn repository_completion_summary(db: &Connection, id: &str) -> Result<Option<Value>> {
+    super::read_consistently(db, |db| {
+        completed_detail(db, id, ReviewFormat::Repository(BTreeMap::new()))
+    })
+}
+fn completed_detail(db: &Connection, id: &str, mut format: ReviewFormat) -> Result<Option<Value>> {
+    let Some(mut session) = session_with(db, id, |sql, id| format.read(db, sql, id))? else {
         return Ok(None);
     };
-    if let Some(place) = session["place_id"].as_str().map(str::to_owned)
+    if let Some(place) = session["place_id"]
+        .as_str()
+        .filter(|p| matches!(format, ReviewFormat::Store) || !p.is_empty())
+        .map(str::to_owned)
         && let Some(exercises) = session["exercises"].as_array_mut()
     {
         for ex in exercises {
-            if let Some(last) = progression(ex)? {
+            if let Some(last) = format.progression(ex)? {
                 let kg:Option<f64>=db.query_row("SELECT MIN(ws.weight_kg) FROM workout_set ws JOIN workout_exercise we ON we.id=ws.workout_exercise_id
                     JOIN workout_session s ON s.id=we.workout_session_id WHERE s.id<>?1 AND s.status='completed' AND s.place_id=?2 AND we.exercise_id=?3
                     AND ws.status='logged' AND ws.legacy_unit_unknown=0 AND ws.duration_seconds IS NULL AND ws.weight_kg>?4",

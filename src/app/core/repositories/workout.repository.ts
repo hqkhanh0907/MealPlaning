@@ -82,7 +82,7 @@ export class WorkoutRepository {
   private workoutData<T>(
     command: () => WorkoutCommand,
     local: () => Promise<T>,
-    write = false,
+    write: boolean | 'immediate-write' = false,
     current: WorkoutBinding | undefined = this.native?.current,
   ): Promise<T> {
     const owner = current?.();
@@ -97,7 +97,7 @@ export class WorkoutRepository {
       this.native?.assertOwner(owner, current);
       return result;
     };
-    return write ? this.enqueue(run) : run();
+    return write === true ? this.enqueue(run) : run();
   }
 
   async getActiveSession(): Promise<WorkoutSessionDetail | null> {
@@ -256,7 +256,7 @@ export class WorkoutRepository {
     create: (id: string) => Promise<void>,
     preview?: WorkoutVenuePreview,
   ): Promise<WorkoutSessionDetail> {
-    const binding = this.native?.sessionStartBinding();
+    const binding = this.native?.captureBinding();
     const owner = binding?.();
     const sessionId = await this.workoutData<string>(
       () => ({
@@ -299,7 +299,7 @@ export class WorkoutRepository {
       () => ({ op: 'previewMovements', sources, placeId }),
       () => this.previewLocal(sources, placeId),
       false,
-      this.native?.sessionStartBinding(),
+      this.native?.captureBinding(),
     );
     return { ...result, prescriptionSnapshot: result.prescriptionSnapshot };
   }
@@ -395,56 +395,58 @@ export class WorkoutRepository {
     replacement: string,
     atPlace: boolean,
   ): Promise<WorkoutSessionDetail> {
-    const sessionId = await this.writeTransaction(async () => {
-      const row = await this.db.getOne<{
-        workout_session_id: string;
-        exercise_id: string;
-        original_exercise_id: string | null;
-        place_id: string | null;
-      }>(
-        `
+    return this.changeMovement(
+      { op: 'replaceMovement', id, replacement, atPlace },
+      async () => {
+        const row = await this.db.getOne<{
+          workout_session_id: string;
+          exercise_id: string;
+          original_exercise_id: string | null;
+          place_id: string | null;
+        }>(
+          `
         SELECT we.workout_session_id, we.exercise_id, we.original_exercise_id, s.place_id FROM workout_exercise we
         JOIN workout_session s ON s.id = we.workout_session_id WHERE we.id = ? AND s.status = 'active'`,
-        [id],
-      );
-      if (!row || replacement === row.exercise_id || (atPlace && !row.place_id))
-        throw new Error('Kiểm tra bài và nơi tập trước khi đổi.');
-      const duplicate = await this.db.getOne<{ id: string }>(
-        'SELECT id FROM workout_exercise WHERE workout_session_id = ? AND exercise_id = ?',
-        [row.workout_session_id, replacement],
-      );
-      if (duplicate) throw new Error('Buổi này đã có bài thay thế.');
-      const count = await this.db.getOne<{ n: number }>(
-        'SELECT COUNT(*) AS n FROM workout_set WHERE workout_exercise_id = ?',
-        [id],
-      );
-      const original = row.original_exercise_id ?? row.exercise_id;
-      if (count?.n) {
-        await this.db.execute(
-          `INSERT INTO workout_exercise (id,workout_session_id,exercise_id,sort_order,original_exercise_id,use_at_place,planned_sets,planned_min,planned_max,planned_rest)
+          [id],
+        );
+        if (!row || replacement === row.exercise_id || (atPlace && !row.place_id))
+          throw new Error('Kiểm tra bài và nơi tập trước khi đổi.');
+        const duplicate = await this.db.getOne<{ id: string }>(
+          'SELECT id FROM workout_exercise WHERE workout_session_id = ? AND exercise_id = ?',
+          [row.workout_session_id, replacement],
+        );
+        if (duplicate) throw new Error('Buổi này đã có bài thay thế.');
+        const count = await this.db.getOne<{ n: number }>(
+          'SELECT COUNT(*) AS n FROM workout_set WHERE workout_exercise_id = ?',
+          [id],
+        );
+        const original = row.original_exercise_id ?? row.exercise_id;
+        if (count?.n) {
+          await this.db.execute(
+            `INSERT INTO workout_exercise (id,workout_session_id,exercise_id,sort_order,original_exercise_id,use_at_place,planned_sets,planned_min,planned_max,planned_rest)
           SELECT ?,workout_session_id,?,(SELECT MAX(sort_order)+1 FROM workout_exercise WHERE workout_session_id = ?),?,?,MAX(0, planned_sets - ?),planned_min,planned_max,planned_rest
           FROM workout_exercise WHERE id = ?`,
-          [
-            uuidv4(),
-            replacement,
-            row.workout_session_id,
-            original,
-            atPlace ? 1 : null,
-            count.n,
-            id,
-          ],
-        );
-      } else {
-        await this.db.execute(
-          'UPDATE workout_exercise SET exercise_id = ?, original_exercise_id = ?, use_at_place = ? WHERE id = ?',
-          [replacement, original, atPlace ? 1 : null, id],
-        );
-      }
-      return row.workout_session_id;
-    });
-    const session = await this.getSession(sessionId);
-    if (!session) throw new Error('Không đọc được buổi tập sau khi đổi bài.');
-    return session;
+            [
+              uuidv4(),
+              replacement,
+              row.workout_session_id,
+              original,
+              atPlace ? 1 : null,
+              count.n,
+              id,
+            ],
+          );
+        } else {
+          await this.db.execute(
+            'UPDATE workout_exercise SET exercise_id = ?, original_exercise_id = ?, use_at_place = ? WHERE id = ?',
+            [replacement, original, atPlace ? 1 : null, id],
+          );
+        }
+        return row.workout_session_id;
+      },
+      (sessionId, binding) => this.readSession(sessionId, binding),
+      'Không đọc được buổi tập sau khi đổi bài.',
+    );
   }
 
   async lastSets(placeId: string | null = null): Promise<LastWorkoutSet[]> {
@@ -463,16 +465,32 @@ export class WorkoutRepository {
   }
 
   async recordCompletionNote(id: string, note: string): Promise<void> {
-    const value = note.trim();
-    if (!value || value.length > 300) throw new Error('Ghi lý do trong 300 ký tự.');
-    await this.db.execute(
-      `UPDATE workout_exercise SET completion_note = ? WHERE id = ?
+    await this.workoutData(
+      () => ({ op: 'recordCompletionNote', id, note }),
+      async () => {
+        const value = note.trim();
+        if (!value || value.length > 300) throw new Error('Ghi lý do trong 300 ký tự.');
+        await this.db.execute(
+          `UPDATE workout_exercise SET completion_note = ? WHERE id = ?
       AND workout_session_id IN (SELECT id FROM workout_session WHERE status = 'completed')`,
-      [value, id],
+          [value, id],
+        );
+      },
+      'immediate-write',
+      this.native?.captureBinding(),
     );
   }
 
   async completionSummary(id: string): Promise<WorkoutSessionDetail | null> {
+    return this.workoutData(
+      () => ({ op: 'completionSummary', id }),
+      () => this.localCompletionSummary(id),
+      false,
+      this.native?.captureBinding(),
+    );
+  }
+
+  private async localCompletionSummary(id: string): Promise<WorkoutSessionDetail | null> {
     const session = await this.getSession(id);
     if (!session?.place_id) return session;
     const eligible = session.exercises.filter((ex) => progressionLoad(ex) !== null);
@@ -491,27 +509,37 @@ export class WorkoutRepository {
   }
 
   async confirmNextLoad(id: string, kg: number | null): Promise<void> {
-    await this.writeTransaction(async () => {
-      const exercise = await this.getWorkoutExercise(id);
-      const session =
-        exercise &&
-        (await this.db.getOne<{ status: string }>(
-          'SELECT status FROM workout_session WHERE id = ?',
-          [exercise.workout_session_id],
-        ));
-      const last = exercise && progressionLoad(exercise);
-      if (
-        session?.status !== 'completed' ||
-        last == null ||
-        (kg !== null && (!Number.isFinite(kg) || kg <= last || kg > 500))
-      ) {
-        throw new Error('Kiểm tra mức tăng và các hiệp đã ghi.');
-      }
-      await this.db.execute('UPDATE workout_exercise SET next_weight_kg = ? WHERE id = ?', [
-        kg,
+    await this.workoutData(
+      () => ({
+        op: 'confirmNextLoad',
         id,
-      ]);
-    });
+        kg: kg === null || Number.isFinite(kg) ? kg : 'invalid',
+      }),
+      () =>
+        this.db.withTransaction(async () => {
+          const exercise = await this.getWorkoutExercise(id);
+          const session =
+            exercise &&
+            (await this.db.getOne<{ status: string }>(
+              'SELECT status FROM workout_session WHERE id = ?',
+              [exercise.workout_session_id],
+            ));
+          const last = exercise && progressionLoad(exercise);
+          if (
+            session?.status !== 'completed' ||
+            last == null ||
+            (kg !== null && (!Number.isFinite(kg) || kg <= last || kg > 500))
+          ) {
+            throw new Error('Kiểm tra mức tăng và các hiệp đã ghi.');
+          }
+          await this.db.execute('UPDATE workout_exercise SET next_weight_kg = ? WHERE id = ?', [
+            kg,
+            id,
+          ]);
+        }),
+      true,
+      this.native?.captureBinding(),
+    );
   }
 
   weeklyVolumes(since: string, through: string): Promise<{ week_start: string; volume: number }[]> {
@@ -528,31 +556,59 @@ export class WorkoutRepository {
     exerciseId: string,
     sortOrder?: number,
   ): Promise<WorkoutExerciseDetail> {
-    const id = await this.writeTransaction(async () => {
-      const active = await this.db.getOne<{ id: string }>(
-        "SELECT id FROM workout_session WHERE id = ? AND status = 'active'",
-        [sessionId],
-      );
-      if (!active) throw new Error('Buổi tập này đã kết thúc.');
-      const existing = await this.db.getOne<{ id: string }>(
-        `SELECT id FROM workout_exercise
+    return this.changeMovement(
+      { op: 'addExerciseToSession', sessionId, exerciseId, sortOrder },
+      async () => {
+        const active = await this.db.getOne<{ id: string }>(
+          "SELECT id FROM workout_session WHERE id = ? AND status = 'active'",
+          [sessionId],
+        );
+        if (!active) throw new Error('Buổi tập này đã kết thúc.');
+        const existing = await this.db.getOne<{ id: string }>(
+          `SELECT id FROM workout_exercise
         WHERE workout_session_id = ? AND exercise_id = ? LIMIT 1`,
-        [sessionId, exerciseId],
-      );
-      if (existing) return existing.id;
-      const newId = uuidv4();
-      await this.db.execute(
-        `INSERT INTO workout_exercise (id, workout_session_id, exercise_id, sort_order)
+          [sessionId, exerciseId],
+        );
+        if (existing) return existing.id;
+        const newId = uuidv4();
+        await this.db.execute(
+          `INSERT INTO workout_exercise (id, workout_session_id, exercise_id, sort_order)
         SELECT ?, ?, ?, COALESCE(?, MAX(sort_order) + 1, 0) FROM workout_exercise WHERE workout_session_id = ?`,
-        [newId, sessionId, exerciseId, sortOrder ?? null, sessionId],
-      );
-      return newId;
-    });
-    const created = await this.getWorkoutExercise(id);
-    if (!created) {
-      throw new Error('WorkoutRepository: failed to add exercise to workout.');
-    }
-    return created;
+          [newId, sessionId, exerciseId, sortOrder ?? null, sessionId],
+        );
+        return newId;
+      },
+      (id, binding) =>
+        this.workoutData(
+          () => ({ op: 'getWorkoutExercise', id }),
+          () => this.getWorkoutExercise(id),
+          false,
+          binding,
+        ),
+      'WorkoutRepository: failed to add exercise to workout.',
+    );
+  }
+
+  private async changeMovement<T>(
+    command: Extract<WorkoutCommand, { op: 'replaceMovement' | 'addExerciseToSession' }>,
+    local: () => Promise<string>,
+    hydrate: (id: string, current?: WorkoutBinding) => Promise<T | null>,
+    readError: string,
+  ): Promise<T> {
+    const binding = this.native?.captureBinding();
+    const owner = binding?.();
+    const id = await this.workoutData<string>(
+      () => command,
+      () => this.db.withTransaction(local),
+      true,
+      binding,
+    );
+    this.native?.assertOwner(owner, binding);
+    if (typeof id !== 'string') throw new Error(readError);
+    const row = await hydrate(id, binding);
+    this.native?.assertOwner(owner, binding);
+    if (!row) throw new Error(readError);
+    return row;
   }
 
   async addSet(
@@ -970,6 +1026,13 @@ export class WorkoutRepository {
   }
 
   async getSession(sessionId: string): Promise<WorkoutSessionDetail | null> {
+    return this.readSession(sessionId, this.native?.current);
+  }
+
+  private readSession(
+    sessionId: string,
+    binding?: WorkoutBinding,
+  ): Promise<WorkoutSessionDetail | null> {
     return this.workoutData(
       () => ({ op: 'getSession', sessionId }),
       async () => {
@@ -980,6 +1043,8 @@ export class WorkoutRepository {
         );
         return row ? this.hydrateSession(row) : null;
       },
+      false,
+      binding,
     );
   }
 

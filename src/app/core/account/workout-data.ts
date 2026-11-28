@@ -26,6 +26,12 @@ export type WorkoutCommand =
   | { op: 'previewMovements'; sources: readonly WorkoutMovementSource[]; placeId: string | null }
   | { op: 'getActiveSession' }
   | { op: 'getSession'; sessionId: string }
+  | { op: 'getWorkoutExercise'; id: string }
+  | { op: 'recordCompletionNote'; id: string; note: string }
+  | { op: 'confirmNextLoad'; id: string; kg: number | null | 'invalid' }
+  | { op: 'completionSummary'; id: string }
+  | { op: 'replaceMovement'; id: string; replacement: string; atPlace: boolean }
+  | { op: 'addExerciseToSession'; sessionId: string; exerciseId: string; sortOrder?: number }
   | { op: 'completeSession'; sessionId: string; now: string | null }
   | {
       op: 'addSet';
@@ -65,7 +71,7 @@ export class WorkoutData {
   private readonly port = inject(WORKOUT_PORT);
   private readonly account = inject(AccountSession);
   readonly current = this.account.current;
-  sessionStartBinding(): WorkoutBinding {
+  captureBinding(): WorkoutBinding {
     const owner = this.current(),
       binding = this.account.dataBinding();
     return () =>
@@ -85,6 +91,9 @@ export class WorkoutData {
       this.port,
       'workout',
       this.account.nativeGeneration(),
+      command.op === 'recordCompletionNote' || command.op === 'confirmNextLoad'
+        ? 'empty-receipt'
+        : 'binding',
     );
   }
 }

@@ -67,22 +67,26 @@ pub fn validate_set_measurements(movement: &str, input: &fitness::WorkoutSetInpu
     Ok(())
 }
 
-fn hydrate(db: &Connection, mut session: Value) -> Result<Value> {
+fn hydrate(db: &Connection, session: Value) -> Result<Value> {
+    hydrate_with(session, |sql, id| rows(db, sql, [id]))
+}
+fn hydrate_with(
+    mut session: Value,
+    mut read: impl FnMut(&str, &str) -> Result<Vec<Value>>,
+) -> Result<Value> {
     let id = session["id"]
         .as_str()
         .ok_or_else(|| invalid("Missing workout id."))?;
-    let mut movements = rows(
-        db,
+    let mut movements = read(
         &format!("{MOVES} WHERE we.workout_session_id=?1 ORDER BY we.sort_order,we.id"),
-        [id],
+        id,
     )?;
-    let sets = rows(
-        db,
+    let sets = read(
         &format!(
             "{SETS} INNER JOIN workout_exercise we ON we.id=ws.workout_exercise_id
         WHERE we.workout_session_id=?1 ORDER BY we.sort_order,ws.set_number"
         ),
-        [id],
+        id,
     )?;
     let mut groups: HashMap<String, Vec<Value>> = HashMap::new();
     for set in sets {
@@ -101,11 +105,16 @@ fn hydrate(db: &Connection, mut session: Value) -> Result<Value> {
     Ok(session)
 }
 pub fn get_session(db: &Connection, id: &str) -> Result<Option<Value>> {
-    super::read_consistently(db, |db| {
-        one(db, &format!("{SESSIONS} WHERE id=?1"), [id])?
-            .map(|r| hydrate(db, r))
-            .transpose()
-    })
+    super::read_consistently(db, |db| session_with(db, id, |sql, id| rows(db, sql, [id])))
+}
+pub(super) fn session_with(
+    db: &Connection,
+    id: &str,
+    read: impl FnMut(&str, &str) -> Result<Vec<Value>>,
+) -> Result<Option<Value>> {
+    one(db, &format!("{SESSIONS} WHERE id=?1"), [id])?
+        .map(|r| hydrate_with(r, read))
+        .transpose()
 }
 pub(super) fn required_session(db: &Connection, id: &str) -> Result<Value> {
     get_session(db, id)?.ok_or_else(|| invalid("Không đọc được buổi tập."))
@@ -132,14 +141,23 @@ pub fn recent_sessions(db: &Connection, limit: usize) -> Result<Vec<Value>> {
             .collect()
     })
 }
+pub fn get_workout_exercise(db: &Connection, id: &str) -> Result<Option<Value>> {
+    super::read_consistently(db, |db| move_detail(db, id))
+}
+
 pub(super) fn move_detail(db: &Connection, id: &str) -> Result<Option<Value>> {
-    let Some(mut movement) = one(db, &format!("{MOVES} WHERE we.id=?1"), [id])? else {
+    move_detail_with(id, |sql, id| rows(db, sql, [id]))
+}
+pub(super) fn move_detail_with(
+    id: &str,
+    mut read: impl FnMut(&str, &str) -> Result<Vec<Value>>,
+) -> Result<Option<Value>> {
+    let Some(mut movement) = read(&format!("{MOVES} WHERE we.id=?1"), id)?.pop() else {
         return Ok(None);
     };
-    movement["sets"] = Value::Array(rows(
-        db,
+    movement["sets"] = Value::Array(read(
         &format!("{SETS} WHERE ws.workout_exercise_id=?1 ORDER BY ws.set_number"),
-        [id],
+        id,
     )?);
     Ok(Some(movement))
 }
@@ -188,22 +206,31 @@ pub fn add_exercise(
     sort_order: Option<i64>,
 ) -> Result<Value> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    active_only(&tx, session_id)?;
-    let existing:Option<String>=tx.query_row("SELECT id FROM workout_exercise WHERE workout_session_id=?1 AND exercise_id=?2 LIMIT 1",
-        params![session_id,exercise_id],|r|r.get(0)).optional()?;
-    let id = match existing {
-        Some(id) => id,
-        None => {
-            let id = Uuid::new_v4().to_string();
-            tx.execute("INSERT INTO workout_exercise(id,workout_session_id,exercise_id,sort_order)
-        SELECT ?1,?2,?3,COALESCE(?4,MAX(sort_order)+1,0) FROM workout_exercise WHERE workout_session_id=?2",params![id,session_id,exercise_id,sort_order])?;
-            id
-        }
-    };
+    let (id, _) = add_exercise_in(&tx, session_id, exercise_id, sort_order, || Ok(()))?;
     let movement =
         move_detail(&tx, &id)?.ok_or_else(|| invalid("Không đọc được bài tập vừa thêm."))?;
     tx.commit()?;
     Ok(movement)
+}
+
+pub fn add_exercise_in(
+    tx: &rusqlite::Transaction<'_>,
+    session_id: &str,
+    exercise_id: &str,
+    sort_order: impl rusqlite::ToSql,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<(String, bool)> {
+    active_only(tx, session_id)?;
+    let existing:Option<String>=tx.query_row("SELECT id FROM workout_exercise WHERE workout_session_id=?1 AND exercise_id=?2 LIMIT 1",
+        params![session_id,exercise_id],|r|r.get(0)).optional()?;
+    if let Some(id) = existing {
+        return Ok((id, false));
+    }
+    let id = Uuid::new_v4().to_string();
+    before_write()?;
+    tx.execute("INSERT INTO workout_exercise(id,workout_session_id,exercise_id,sort_order)
+        SELECT ?1,?2,?3,COALESCE(?4,MAX(sort_order)+1,0) FROM workout_exercise WHERE workout_session_id=?2",params![id,session_id,exercise_id,sort_order])?;
+    Ok((id, true))
 }
 fn active_only(db: &Connection, id: &str) -> Result<()> {
     let active: bool = db.query_row(

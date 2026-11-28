@@ -168,17 +168,48 @@ pub fn progression_load(
     planned_sets: Option<usize>,
     sets: &[RecordedSet],
 ) -> Option<f64> {
-    let target = planned_max.filter(|n| *n > 0)?;
-    let count = planned_sets.filter(|n| *n > 0)?;
-    if sets.len() < count || is_timed_exercise(id) || sets.last()?.effort != Some(Effort::Easy) {
+    numeric_progression_load(
+        id,
+        planned_max.map(f64::from),
+        planned_sets.map(|v| v as f64),
+        sets.iter().map(|s| ProgressionSet {
+            weight_kg: s.weight_kg,
+            reps: f64::from(s.reps),
+            logged_repetition: s.is_logged_repetition(),
+            easy: s.effort == Some(Effort::Easy),
+        }),
+    )
+}
+
+#[derive(Clone, Copy)]
+pub struct ProgressionSet {
+    pub weight_kg: f64,
+    pub reps: f64,
+    pub logged_repetition: bool,
+    pub easy: bool,
+}
+
+pub fn numeric_progression_load(
+    id: &str,
+    planned_max: Option<f64>,
+    planned_sets: Option<f64>,
+    mut sets: impl ExactSizeIterator<Item = ProgressionSet>,
+) -> Option<f64> {
+    let target = planned_max.filter(|v| *v != 0.0 && !v.is_nan())?;
+    let count = planned_sets.filter(|v| *v != 0.0 && !v.is_nan())?;
+    if (sets.len() as f64) < count || is_timed_exercise(id) {
         return None;
     }
-    let kg = sets.first()?.weight_kg;
-    (kg > 0.0
-        && sets
-            .iter()
-            .all(|s| s.is_logged_repetition() && s.weight_kg == kg && s.reps >= target))
-    .then_some(kg)
+    let first = sets.next()?;
+    let kg = first.weight_kg;
+    let mut last_easy = false;
+    for set in std::iter::once(first).chain(sets) {
+        if !(kg > 0.0 && set.logged_repetition && set.weight_kg == kg && set.reps >= target) {
+            return None;
+        }
+        last_easy = set.easy;
+    }
+    last_easy.then_some(kg)
 }
 
 pub fn valid_next_load(completed: bool, last: Option<f64>, next: Option<f64>) -> bool {

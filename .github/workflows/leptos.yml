@@ -22,6 +22,7 @@ jobs:
       CALENDAR_HYDRATION_ORACLE_REVISION: 6eadc7fbf6b3ed154e85c7eaef6948150d94bd5e
       CALENDAR_PROPOSAL_ORACLE_REVISION: eec67655d6f79150e7f65b1871058a60da51a892
       WORKOUT_START_ORACLE_REVISION: 3a62e07bf1af8caf76202d6c58814b7d7e944e39
+      WORKOUT_MOVEMENT_ORACLE_REVISION: 9e08a46d2665c197c035cd9dfbd6c0500115dcde
     steps:
       - uses: actions/checkout@v4
       - name: Fetch the original Angular implementations used for comparison
@@ -29,7 +30,8 @@ jobs:
           git fetch --no-tags --depth=1 origin "$GROQ_REQUEST_ORACLE_REVISION" \
             "$MEAL_EDIT_ORACLE_REVISION" "$RECIPE_ORACLE_REVISION" \
             "$FITNESS_SESSION_ORACLE_REVISION" "$CALENDAR_HYDRATION_ORACLE_REVISION" \
-            "$CALENDAR_PROPOSAL_ORACLE_REVISION" "$WORKOUT_START_ORACLE_REVISION"
+            "$CALENDAR_PROPOSAL_ORACLE_REVISION" "$WORKOUT_START_ORACLE_REVISION" \
+            "$WORKOUT_MOVEMENT_ORACLE_REVISION"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
