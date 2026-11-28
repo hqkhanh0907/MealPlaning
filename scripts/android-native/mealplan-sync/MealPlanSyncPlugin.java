@@ -112,10 +112,21 @@ public final class MealPlanSyncPlugin extends Plugin {
         });
     }
 
+    static boolean matchesSyncBinding(SessionVault.Session current, String owner, String generation) {
+        if (owner == null && generation == null) return true;
+        return current != null && current.ownerId.equals(owner) &&
+            (generation == null || (!generation.isEmpty() && generation.equals(current.generation)));
+    }
+
     @PluginMethod public void status(PluginCall call) {
+        String owner = call.getString("ownerId");
+        String generation = call.getString("generation");
         run(call, CONTROL, () -> {
             SessionVault.Session account = vault.read();
-            return account == null ? SyncEngine.idle() : new SyncStatus(context, account.ownerId).details(false);
+            if (!matchesSyncBinding(account, owner, generation)) throw new SessionVault.SessionChanged();
+            if (account == null) return SyncEngine.idle();
+            if (owner == null) return new SyncStatus(context, account.ownerId).details(false);
+            return vault.whileCurrent(account, () -> new SyncStatus(context, owner).details(false));
         });
     }
 
@@ -313,6 +324,7 @@ public final class MealPlanSyncPlugin extends Plugin {
 
     private void transfer(PluginCall call, Boolean choice, JSONObject workoutChoice) {
         String owner = call.getString("ownerId", "");
+        String generation = call.getString("generation");
         if (owner.isEmpty()) {
             call.reject("Missing sync owner", "native_sync_owner_required");
             return;
@@ -320,12 +332,18 @@ public final class MealPlanSyncPlugin extends Plugin {
         CONTROL.execute(() -> {
             try {
                 SessionVault.Session account = vault.read();
-                if (account == null || !owner.equals(account.ownerId)) {
+                if (!matchesSyncBinding(account, owner, generation)) {
+                    if (generation != null) throw new SessionVault.SessionChanged();
                     call.resolve(SyncEngine.idle());
                     return;
                 }
-                run(call, NETWORK, () -> new SyncEngine(context).run(
-                    account, "manual", UUID.randomUUID().toString(), choice, workoutChoice, () -> false));
+                run(call, NETWORK, () -> {
+                    if (generation != null) vault.requireCurrent(account);
+                    JSObject result = new SyncEngine(context).run(
+                        account, "manual", UUID.randomUUID().toString(), choice, workoutChoice, () -> false);
+                    if (generation != null) vault.requireCurrent(account);
+                    return result;
+                });
             } catch (Exception error) {
                 reject(call, error);
             }

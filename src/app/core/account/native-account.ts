@@ -66,11 +66,16 @@ interface NativeAccount {
   revokeDeviceSession(options: { ownerId: string; id: string }): Promise<{ reason?: string }>;
   clear(options?: { ownerId?: string; generation?: string }): Promise<void>;
   enqueue(options: { guard?: boolean; ownerId: string }): Promise<void>;
-  syncNow(options: { ownerId: string }): Promise<NativeSyncState>;
-  status(): Promise<NativeSyncState>;
-  resolveConflict(options: { ownerId: string; useServer: boolean }): Promise<NativeSyncState>;
+  syncNow(options: { ownerId: string; generation?: string }): Promise<NativeSyncState>;
+  status(options?: { ownerId: string; generation?: string }): Promise<NativeSyncState>;
+  resolveConflict(options: {
+    ownerId: string;
+    generation?: string;
+    useServer: boolean;
+  }): Promise<NativeSyncState>;
   resolveWorkoutConflict(options: {
     ownerId: string;
+    generation?: string;
     resolution: WorkoutConflictResolution;
   }): Promise<NativeSyncState>;
 }
