@@ -38,14 +38,17 @@ export class ReminderCoordinator {
     this.latestRequest++;
   }
 
-  async refresh(hasPermission?: boolean): Promise<void> {
+  async refresh(hasPermission?: boolean, stillOwner?: () => Promise<boolean>): Promise<void> {
     if (this.clearing) return this.clearing;
     const owner = this.account.current();
     const request = ++this.latestRequest;
     const isCurrent = (): boolean =>
       this.latestRequest === request && this.account.current() === owner;
+    const maySchedule = stillOwner
+      ? async (): Promise<boolean> => isCurrent() && (await stillOwner()) && isCurrent()
+      : isCurrent;
     if ((this.account.required && !owner) || !this.profiles.profile()) {
-      return this.notifications.sync(notificationFlags(null), [], isCurrent);
+      return this.notifications.sync(notificationFlags(null), [], maySchedule);
     }
 
     const granted = hasPermission ?? (await this.notifications.hasPermission());
@@ -74,7 +77,7 @@ export class ReminderCoordinator {
           exercises: exercises.length,
         })),
       },
-      isCurrent,
+      maySchedule,
     );
   }
 

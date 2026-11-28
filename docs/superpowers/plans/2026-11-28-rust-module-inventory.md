@@ -12,7 +12,7 @@ Ngày 28/11/2026. Khanh đã chọn Capacitor + Leptos cho Android. Mốc Git l�
 | Đăng nhập và thiết lập | Leptos mở màn Đăng nhập, tạo hồ sơ và mở Tổng quan cho tài khoản đã có hồ sơ. | Android bàn giao cho Angular khi người dùng đi sang các màn còn dùng host cũ. |
 | Tổng quan và Lịch ăn | Leptos mở trực tiếp cả hai tab. Rust điều khiển lịch ngày, tuần, ghi bữa, hoàn tác và sao chép. | TypeScript nối SQLite, Capacitor và hộp thoại Ionic. |
 | Quản lý | Leptos mở danh mục, lọc, tìm kiếm và điều khiển các hộp thoại xóa. Rust đọc và ghi nguyên liệu, công thức và liên kết. | Trình sửa món và nguyên liệu vẫn mở qua Angular. |
-| Tập luyện và Cài đặt | Leptos mở Hôm nay và Buổi tập. Rust tạo buổi, ghi hiệp, thay bài và lưu kết quả. | Giáo án, thư viện, lịch sử và Cài đặt còn dùng host Angular. |
+| Tập luyện và Cài đặt | Leptos mở Hôm nay, Buổi tập, Cài đặt và bốn trình sửa hồ sơ. Rust điều phối lưu, đồng bộ và nhắc lịch. | Giáo án, thư viện và lịch sử còn dùng host Angular. |
 | SQLite và đồng bộ | Rust khởi tạo SQLite của từng tài khoản. Khi xác nhận đến trễ, Rust hợp nhất các thay đổi trong giao dịch của Android. | Worker Java vẫn gửi yêu cầu và ghi trạng thái đồng bộ. |
 | Lịch nhắc | Rust tính lịch và Capacitor giao cho Android. Sau reboot và mở khóa, hệ điều hành đã phát nhắc bữa tối và nhắc tuần trước khi mở ứng dụng. | Android giữ lịch, quyền và việc phát thông báo. |
 
@@ -124,6 +124,20 @@ Cây APK `18b7ba31` có 337 tệp TypeScript theo cùng bộ lọc. Bảng này 
 | `src/app/features/fitness/leptos/standalone/fitness-test-env.ts` | Fixture cho phép so cùng sự kiện trên giao diện Rust và Angular trong Chrome. |
 
 [Kế hoạch Hôm nay và Buổi tập](2026-11-29-standalone-fitness.md) và [lịch nhắc khi chuyển màn](2026-11-29-rust-android-reminder-handoff.md).
+
+## Cài đặt độc lập
+
+Cây APK `f876a802` có 350 tệp theo cùng bộ lọc. Bảng này bổ sung 13 đường dẫn của Cài đặt đã kiểm trên Android 17.
+
+| Tệp TypeScript | Vai trò |
+|---|---|
+| `src/app/core/repositories/profile-rows.ts`, `src/app/features/settings/leptos/standalone/profile-data.ts` | Lưu và đọc lại hồ sơ đúng chủ, đúng thế hệ và đúng kết nối đang ghi. |
+| `src/app/features/settings/leptos/settings-controls.ts` | Đăng ký cùng thành phần Ionic cho biểu mẫu cũ và biểu mẫu độc lập. |
+| `src/app/features/settings/leptos/standalone/route.ts`, `src/app/features/settings/leptos/standalone/enabled.ts` | Nhận diện năm đường dẫn Cài đặt và chọn điểm vào. |
+| `src/app/features/settings/leptos/standalone/document-layer.ts`, `src/app/features/settings/leptos/standalone/panel.ts` | Giữ màn nguồn, URL và trạng thái khi mở hoặc đóng Cài đặt. |
+| `src/app/features/settings/leptos/standalone/device-port.ts`, `src/app/features/settings/leptos/standalone/home.ts` | Nối đồng bộ, thiết bị, lời nhắc, khóa Groq và đăng xuất vào bộ điều khiển Rust. |
+| `src/app/features/settings/leptos/standalone/home-panel.ts`, `src/app/features/settings/leptos/standalone/editor-panel.ts` | Gắn giao diện Leptos vào WebView, công bố kết quả lưu và hủy lượt hiển thị cũ. |
+| `src/app/features/settings/leptos/standalone/retained-ports.ts`, `src/app/features/settings/leptos/standalone/retained.ts` | Khi Ionic đang điều hướng, nối cùng giao diện Rust với phiên và store của tài liệu đó. |
 
 ## Phạm vi kiểm kê ban đầu
 

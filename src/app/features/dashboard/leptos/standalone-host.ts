@@ -47,6 +47,7 @@ export function mountDashboardHost(
   includeManagement = false,
   includeFitness = false,
 ): {
+  app: HTMLElement;
   page: HTMLElement;
   calendar: HTMLElement | null;
   management: HTMLElement | null;
@@ -69,6 +70,7 @@ export function mountDashboardHost(
   );
   const page = outer.querySelector<HTMLElement>('app-leptos-dashboard')!;
   return {
+    app: outer,
     page,
     calendar: outer.querySelector('app-leptos-calendar'),
     management: outer.querySelector('[data-rust-startup=management]'),

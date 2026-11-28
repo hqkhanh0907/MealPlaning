@@ -155,7 +155,10 @@ try {
     'utf8',
   );
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: fixture });
-  if (process.argv[5] === 'fitness') {
+  if (process.argv[5] === 'settings') {
+    const { settingsStartup } = await import('./settings-startup.mjs');
+    await settingsStartup({ cdp, ev, visible, click, textClick, wait, origin, angular, report });
+  } else if (process.argv[5] === 'fitness') {
     const { fitnessStartup } = await import('./fitness-startup.mjs');
     await fitnessStartup({ cdp, ev, visible, click, textClick, wait, origin, angular, report });
   } else if (process.argv[5] === 'calendar') {
@@ -191,19 +194,14 @@ try {
     const before = await snapshot();
     await click('ion-header ion-buttons ion-button');
     await wait(
-      () => ev("location.pathname==='/settings' && !!document.querySelector('[ng-version]')"),
+      () => visible('[data-rust-startup=settings] [data-standalone-settings=home]'),
       'first push to Settings',
     );
-    assert.ok((await snapshot()).angular);
-    const firstAngularNavigation = await ev('history.state.navigationId');
-    assert.ok(
-      firstAngularNavigation >= 2,
-      'the Ionic outlet first receives Dashboard, then the target route',
-    );
-    report.firstAngularNavigation = firstAngularNavigation;
+    assert.equal((await snapshot()).angular, false);
+    assert.equal(await ev('history.state.healthmateSettingsParent'), '/tabs/dashboard');
     await ev('history.back()');
     await wait(
-      () => visible('[data-rust-retained=dashboard] #photo-name-0'),
+      () => visible('[data-rust-startup=dashboard] #photo-name-0'),
       'same-document Back restores the draft',
     );
     const after = await snapshot();
@@ -218,7 +216,7 @@ try {
     );
     await click('[data-testid=tab-dashboard]');
     await wait(
-      () => visible('[data-rust-retained=dashboard] #photo-name-0'),
+      () => visible('[data-rust-startup=dashboard] #photo-name-0'),
       'draft survives a round trip through Calendar',
     );
     await textClick('.photo-card__actions ion-button', 'Lưu vào nhật ký');
@@ -237,7 +235,7 @@ try {
     report.cachedCalendarAfterPhoto = true;
     await click('[data-testid=tab-dashboard]');
     await wait(
-      () => visible('[data-rust-retained=dashboard] .dashboard-hero'),
+      () => visible('[data-rust-startup=dashboard] .dashboard-hero'),
       'return after saved photo',
     );
     await click('button.add-today-meal');
@@ -250,6 +248,9 @@ try {
     await textClick('.msp-chip', 'Trưa');
     await textClick('button,ion-button', 'Tạo món mới');
     await wait(() => visible('#dish-field-name'), 'Calendar creates a new dish editor');
+    const firstAngularNavigation = await ev('history.state.navigationId');
+    assert.ok((await snapshot()).angular && firstAngularNavigation >= 2, 'Ionic receives the source before pushing the editor');
+    report.firstAngularNavigation = firstAngularNavigation;
     await ev(
       "const f=document.querySelector('#dish-field-name');f.value='Tên chưa lưu';f.dispatchEvent(new Event('input',{bubbles:true}));",
     );
@@ -357,7 +358,7 @@ try {
     await wait(
       () =>
         ev(
-          "location.pathname==='/settings/body'&&location.search==='?keep=1'&&!!document.querySelector('[ng-version]')",
+          "location.pathname==='/settings/body'&&location.search==='?keep=1'&&!!document.querySelector('[data-rust-startup=settings] #body-field-height')&&!document.querySelector('[ng-version]')",
         ),
       'direct deep link remains in its shell',
     );
@@ -365,7 +366,7 @@ try {
     for (const [selector, route, screen] of [
       ['[data-testid=tab-management]', '/tabs/management', 'app-leptos-catalog .management-shell'],
       ['[data-testid=tab-fitness]', '/training/today', '[data-testid=workout-back]'],
-      ['ion-header ion-buttons ion-button', '/settings', '[ng-version]'],
+      ['ion-header ion-buttons ion-button', '/settings', '[data-standalone-settings=home]'],
       ['a[href="/tabs/calendar"]', '/tabs/calendar', 'app-leptos-calendar .calendar-swipe-area'],
     ]) {
       await cdp('Page.navigate', { url: origin + '/tabs/dashboard' });
@@ -405,8 +406,8 @@ try {
         ");history.pushState({navigationId:10},'','/tabs/dashboard');history.back()",
     );
     await wait(
-      () => ev("location.pathname==='/settings/body' && !!document.querySelector('[ng-version]')"),
-      'popstate enters Angular settings',
+      () => visible('[data-rust-startup=settings] #body-field-height'),
+      'popstate enters the independent Settings editor',
     );
     const locationAfter = await ev('location.pathname+location.search+location.hash');
     assert.equal(locationAfter, old);

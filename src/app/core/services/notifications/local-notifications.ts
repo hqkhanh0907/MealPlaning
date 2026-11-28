@@ -20,6 +20,7 @@ const MANAGED_IDS = [
 ];
 
 type Planner = (input: ReminderPolicy) => ReminderPlan | Promise<ReminderPlan>;
+type Current = () => boolean | Promise<boolean>;
 
 export function webReminderPlan(input: ReminderPolicy): ReminderPlan {
   const flags = notificationFlags(input.profile, input.granted);
@@ -77,7 +78,7 @@ export class LocalNotifications {
   sync(
     flags: SlotFlags,
     workoutWeekdays: readonly number[] = [],
-    isCurrent: () => boolean = () => true,
+    isCurrent: Current = () => true,
   ): Promise<void> {
     return this.reconcile(
       {
@@ -95,7 +96,11 @@ export class LocalNotifications {
     );
   }
 
-  reconcile(input: ReminderPolicy, isCurrent: () => boolean = () => true): Promise<void> {
-    return reconcileReminderPlan(() => (isCurrent() ? this.plan(input) : null), isCurrent);
+  reconcile(input: ReminderPolicy, isCurrent: Current = () => true): Promise<void> {
+    return reconcileReminderPlan(() => {
+      const current = isCurrent();
+      if (typeof current === 'boolean') return current ? this.plan(input) : null;
+      return current.then((valid) => (valid ? this.plan(input) : null));
+    }, isCurrent);
   }
 }

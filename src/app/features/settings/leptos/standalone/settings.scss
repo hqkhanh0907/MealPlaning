@@ -1,0 +1,8 @@
+@use 'sass:meta';
+@use '../settings.page';
+@use '../settings-devices';
+@use '../editor/editor.page';
+
+app-leptos-settings app-confirm-dialog {
+  @include meta.load-css('../../../../shared/components/confirm-dialog/confirm-dialog');
+}

@@ -40,6 +40,8 @@ mod region;
 mod reminder_rules;
 #[cfg(target_arch = "wasm32")]
 mod settings;
+#[cfg(target_arch = "wasm32")]
+mod settings_startup;
 pub mod signed_in_runtime;
 mod view;
 #[cfg(target_arch = "wasm32")]

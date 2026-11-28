@@ -211,6 +211,11 @@ async fn existing(s: &Session, profile: JsValue, prepared: bool) -> Result<JsVal
             | "/tabs/management"
             | "/training/today"
             | "/training/session"
+            | "/settings"
+            | "/settings/name"
+            | "/settings/body"
+            | "/settings/goals"
+            | "/settings/activity"
     ) || field(&profile, "onboarding_completed").as_f64() != Some(1.)
     {
         return Ok(JsValue::UNDEFINED);

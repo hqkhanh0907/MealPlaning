@@ -3,6 +3,27 @@ import { firstValueFrom, filter } from 'rxjs';
 import { appBootstrap } from '../../../../main';
 import { AccountSession } from '../../../core/account/account-session';
 import { CalendarStore } from '../../../core/stores/calendar.store';
+import { ProfileStore } from '../../../core/stores/profile.store';
+import { ReminderCoordinator } from '../../../core/services/notifications/reminder-coordinator';
+
+export async function readSavedProfile(binding: string): Promise<void> {
+  const app = await appBootstrap;
+  if (app.injector.get(AccountSession).dataBinding() === binding)
+    await app.injector.get(ProfileStore).loadProfile();
+}
+
+export async function refreshRoutedReminders(
+  binding: string,
+  granted: true | undefined,
+  stillOwner: () => Promise<boolean>,
+): Promise<void> {
+  const app = await appBootstrap;
+  const account = app.injector.get(AccountSession);
+  if (account.dataBinding() !== binding) return;
+  await app.injector
+    .get(ReminderCoordinator)
+    .refresh(granted, async () => account.dataBinding() === binding && (await stillOwner()));
+}
 
 export async function enterAngularRoute(
   target: string,

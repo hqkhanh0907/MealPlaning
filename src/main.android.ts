@@ -5,6 +5,8 @@ import { loadLeptosModule, type LeptosModule } from './app/core/leptos-module';
 import { standaloneCalendarEnabled } from './app/features/calendar/leptos/standalone/enabled';
 import { standaloneManagementEnabled } from './app/features/management/leptos/standalone/enabled';
 import { standaloneFitnessEnabled } from './app/features/fitness/leptos/standalone/enabled';
+import { standaloneSettingsEnabled } from './app/features/settings/leptos/standalone/enabled';
+import { settingsRoute } from './app/features/settings/leptos/standalone/route';
 import { standaloneDashboardEnabled } from './app/features/dashboard/leptos/enabled';
 import type { DashboardEntrance } from './app/features/dashboard/leptos/document';
 import type { StandaloneModule } from './app/features/dashboard/leptos/standalone-types';
@@ -67,7 +69,8 @@ async function launch(): Promise<void> {
                 !standaloneCalendarEnabled) ||
               (location.pathname.replace(/\/$/, '') === '/tabs/management' &&
                 !standaloneManagementEnabled) ||
-              (location.pathname.startsWith('/training/') && !standaloneFitnessEnabled)
+              (location.pathname.startsWith('/training/') && !standaloneFitnessEnabled) ||
+              (settingsRoute(location.pathname) !== null && !standaloneSettingsEnabled)
             )
               return;
             return import('./app/features/dashboard/leptos/entry').then((m) =>

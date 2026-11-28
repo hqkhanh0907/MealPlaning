@@ -5,12 +5,44 @@ import type { ActiveTrainingPlan, TrainingPlanDayWithExercises } from '../../mod
 import type { UserProfile } from '../../models/user-profile.model';
 import { TrainingPlanRepository } from '../../repositories/training-plan.repository';
 import { ProfileStore } from '../../stores/profile.store';
-import { LocalNotifications, webReminderPlan } from './local-notifications';
+import { LocalNotifications, webReminderPlan, capLocalNotifications } from './local-notifications';
 import { notificationFlags } from './notification-preferences';
 import { ReminderCoordinator } from './reminder-coordinator';
 
 const ownerA = { id: 'reminderqa00001', username: 'reminder_a', name: 'An' };
 const ownerB = { id: 'reminderqa00002', username: 'reminder_b', name: 'Bình' };
+
+describe('Settings reminder handoff', () => {
+  it('checks the native login again when cancellation finishes after reauthentication', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AccountSession, useValue: { required: true, current: () => ownerA } },
+        { provide: ProfileStore, useValue: { profile: () => profile } },
+        { provide: TrainingPlanRepository, useValue: { getActivePlan: async () => null } },
+      ],
+    });
+    const reminders = TestBed.inject(ReminderCoordinator);
+    let begin!: () => void, resume!: () => void;
+    const entered = new Promise<void>((resolve) => (begin = resolve));
+    const held = new Promise<void>((resolve) => (resume = resolve));
+    spyOn(capLocalNotifications, 'cancel').and.callFake(() => {
+      begin();
+      return held;
+    });
+    const schedule = spyOn(capLocalNotifications, 'schedule').and.resolveTo({ notifications: [] });
+    let sameGeneration = true;
+    const refresh = reminders.refresh.bind(reminders) as (
+      granted: boolean,
+      stillOwner: () => Promise<boolean>,
+    ) => Promise<void>;
+    const pending = refresh(true, async () => sameGeneration);
+    await entered;
+    sameGeneration = false;
+    resume();
+    await pending;
+    expect(schedule).not.toHaveBeenCalled();
+  });
+});
 const preferenceKey = (id: string): string => 'mealplan.workout-reminder.v1:' + id;
 const profile = {
   onboarding_completed: 1,
