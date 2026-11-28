@@ -7,12 +7,12 @@ import { accountData, type DataPort } from '../../../core/account/bound-data';
 import type { AccountReply } from '../../../core/account/account-auth-port';
 import { nativeAccount } from '../../../core/account/native-account';
 import type { ProfileCommand } from '../../../core/account/profile-data';
+import { nativeProfile as profiles, databaseAuthority } from '../../../core/account/native-profile';
 import type { FoodSeedCommand } from '../../../core/account/seed-data';
-import { adoptDocumentConnection } from '../../../core/services/database/adopt-document-connection';
+import { adoptAccountDatabase } from '../../../core/services/database/adopt-document-connection';
 import { SCHEMA_VERSION } from '../../../core/services/database/schema';
 import { localIsoDate } from '../../../core/utils/local-date';
 
-const profiles = registerPlugin<DataPort<ProfileCommand>>('MealPlanProfile');
 const seeds = registerPlugin<DataPort<FoodSeedCommand>>('MealPlanSeed');
 const dbPrefix = environment.dbName.replace(/\.db$/, '');
 interface Action {
@@ -108,7 +108,14 @@ export function onboardingOperation(
           )
             throw Error('Session changed');
         }
-        await adoptDocumentConnection(db, open?.result ? connection : null);
+        await adoptAccountDatabase(
+          db,
+          args.ownerId,
+          open?.result ? connection : null,
+          SCHEMA_VERSION,
+          () => databaseAuthority(args.ownerId),
+          args.generation,
+        );
       })();
     }
     case 'remember':

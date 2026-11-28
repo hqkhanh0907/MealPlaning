@@ -10,7 +10,8 @@
  */
 import { CapacitorSQLite, SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
 import { Database, type DatabaseStatement } from './database';
-import { adoptDocumentConnection } from './adopt-document-connection';
+import { adoptAccountDatabase } from './adopt-document-connection';
+import { databaseAuthority } from '../../account/native-profile';
 import { SCHEMA_DDL, SCHEMA_VERSION } from './schema';
 import {
   shouldResetLegacyManagementSchema,
@@ -43,6 +44,7 @@ export class NativeDatabase extends Database {
   constructor(
     private readonly name = DB_NAME,
     private readonly ownerId?: string,
+    private readonly generation?: string,
   ) {
     super();
   }
@@ -56,8 +58,21 @@ export class NativeDatabase extends Database {
     try {
       const nativeConnection = new SQLiteDBConnection(this.name, DB_READONLY, CapacitorSQLite);
       const nativeState = await nativeConnection.isDBOpen().catch(() => null);
-      if (this.ownerId) {
-        await adoptDocumentConnection(this.name, nativeState?.result ? nativeConnection : null);
+      const owner = this.ownerId;
+      if (
+        owner &&
+        (await adoptAccountDatabase(
+          this.name,
+          owner,
+          nativeState?.result ? nativeConnection : null,
+          SCHEMA_VERSION,
+          () => databaseAuthority(owner),
+          this.generation,
+        ))
+      ) {
+        this.db = nativeConnection;
+        this.workspacePrepared = true;
+        return;
       }
       const prepared = await this.prepareRustDatabase();
       this.db = nativeState

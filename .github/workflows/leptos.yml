@@ -18,10 +18,15 @@ jobs:
       GROQ_REQUEST_ORACLE_REVISION: fe699b2b76dc4dbd12279a5a9511d62036990543
       MEAL_EDIT_ORACLE_REVISION: 367cef8800547c8dac2afb72836760f81fa7c329
       RECIPE_ORACLE_REVISION: 023cbad4e323a5c1b8a6cb624b52f34427f11e22
+      FITNESS_SESSION_ORACLE_REVISION: 0bb366b525590a8b1c1cf71f34fa66a77386deaf
+      CALENDAR_HYDRATION_ORACLE_REVISION: 6eadc7fbf6b3ed154e85c7eaef6948150d94bd5e
     steps:
       - uses: actions/checkout@v4
       - name: Fetch the original Angular implementations used for comparison
-        run: git fetch --no-tags --depth=1 origin "$GROQ_REQUEST_ORACLE_REVISION" "$MEAL_EDIT_ORACLE_REVISION" "$RECIPE_ORACLE_REVISION"
+        run: |
+          git fetch --no-tags --depth=1 origin "$GROQ_REQUEST_ORACLE_REVISION" \
+            "$MEAL_EDIT_ORACLE_REVISION" "$RECIPE_ORACLE_REVISION" \
+            "$FITNESS_SESSION_ORACLE_REVISION" "$CALENDAR_HYDRATION_ORACLE_REVISION"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -36,16 +41,21 @@ jobs:
       - run: npm run test:leptos
       - name: Compare Android text and photo requests with the original client
         run: node src/app/core/services/ai/groq-request.oracle.cjs target/leptos-web
+      - name: Verify calendar hydration and workout recovery against their original stores
+        run: |
+          node crates/healthmate-leptos/tests/calendar-hydration.oracle.cjs target/leptos-web
+          node src/app/core/stores/fitness-session.oracle.cjs target/leptos-web
       - run: node crates/healthmate-leptos/tests/browser.mjs
         env:
           LEPTOS_PKG: ${{ github.workspace }}/target/leptos-web
           CHROME_BIN: google-chrome
-      - name: Verify signed-out Android startup in the production bundle
+      - name: Verify Android startup and account transitions in the production bundle
         env:
           CHROME_BIN: google-chrome
         run: |
           npm run build -- --stats-json --output-path "$RUNNER_TEMP/healthmate-startup"
           node crates/healthmate-leptos/tests/account-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json"
+          node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json"
       - name: Verify account-scoped native reads
         run: |
           cargo fmt --manifest-path crates/healthmate-capacitor/Cargo.toml --check

@@ -1,0 +1,16 @@
+@use 'sass:meta';
+app-leptos-dashboard[data-rust-startup='dashboard'] {
+  @include meta.load-css('../dashboard.page');
+  @include meta.load-css('../../../shared/components/ai-offline-banner/ai-offline-banner');
+}
+.rust-dashboard-tabs {
+  display: flex;
+  flex-direction: column;
+}
+.rust-dashboard-tab-content {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}

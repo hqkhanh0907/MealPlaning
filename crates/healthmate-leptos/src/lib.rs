@@ -13,6 +13,8 @@ mod daily_insight;
 mod dashboard_photo_draft;
 #[cfg(target_arch = "wasm32")]
 mod dashboard_refresh;
+#[cfg(target_arch = "wasm32")]
+mod dashboard_startup;
 mod fitness;
 #[cfg(target_arch = "wasm32")]
 mod groq_request;

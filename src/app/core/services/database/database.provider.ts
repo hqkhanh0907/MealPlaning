@@ -39,10 +39,15 @@ export function provideDatabaseService(): EnvironmentProviders {
     {
       provide: Database,
       useFactory: () => {
-        const account = inject(AccountSession).current();
+        const session = inject(AccountSession);
+        const account = session.current();
         const name = environment.dbName.replace(/\.db$/, '');
         return Capacitor.isNativePlatform()
-          ? new NativeDatabase(account ? accountDatabaseName(account.id) : name, account?.id)
+          ? new NativeDatabase(
+              account ? accountDatabaseName(account.id) : name,
+              account?.id,
+              account ? session.nativeGeneration() : undefined,
+            )
           : new WebDatabase();
       },
     },

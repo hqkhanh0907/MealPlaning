@@ -1,5 +1,5 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
-import { registerPlugin } from '@capacitor/core';
+import { nativeProfile as native } from './native-profile';
 import { AccountSession, type AccountIdentity } from './account-session';
 import { accountData, type DataPort, type DataResult } from './bound-data';
 import type { UserProfile } from '../models/user-profile.model';
@@ -10,7 +10,6 @@ export type ProfileCommand =
   | { op: 'refreshTargets'; today: string }
   | { op: 'insert' | 'update'; today: string; data: Partial<UserProfile> };
 export type ProfilePort = DataPort<ProfileCommand>;
-const native = registerPlugin<ProfilePort>('MealPlanProfile');
 export const PROFILE_PORT = new InjectionToken<ProfilePort>('MealPlanProfile', {
   providedIn: 'root',
   factory: () => ({

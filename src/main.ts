@@ -13,7 +13,7 @@ import { routes } from './app/app.routes';
 import { App } from './app/app';
 import { provideDatabaseService } from './app/core/services/database/database.provider';
 
-bootstrapApplication(App, {
+export const appBootstrap = bootstrapApplication(App, {
   providers: [
     provideZoneChangeDetection(),
     { provide: RouteReuseStrategy, useClass: IonicRouteStrategy },

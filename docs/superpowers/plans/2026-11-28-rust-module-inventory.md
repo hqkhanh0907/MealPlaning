@@ -9,10 +9,10 @@ Ngày 28/11/2026. Khanh đã chọn Capacitor + Leptos cho Android. Mốc Git l�
 | Phần | Bằng chứng trên main | Phạm vi còn lại |
 |---|---|---|
 | Máy chủ | API, phiên, trang quản trị và SQLite chạy trong `healthmate-server`. Hai bộ test kiểm tài khoản mới và đồng bộ hai máy. | Nghiệm thu dùng database mới. |
-| Đăng nhập và thiết lập | Leptos mở màn Đăng nhập và trình tạo hồ sơ mới trên Android. Năm trạng thái của mỗi luồng đã đối chiếu trên thiết bị. | Angular chạy shell của các tài khoản đã có hồ sơ và các đường dự phòng. |
-| Tổng quan và Lịch ăn | Rust điều phối lượt đọc, giữ nháp ảnh, dựng khung Tổng quan và chuẩn bị nhận xét. Rust cũng tạo ngày, thêm, ghi nhận, xóa, hoàn tác và chuyển món. | Angular còn khởi động các tab của tài khoản đã có hồ sơ. Tại `023cbad4`, TypeScript còn thay và sao chép kế hoạch ăn. |
-| Quản lý | Rust đọc, thêm, sửa và xóa nguyên liệu. Các ca nghiệm thu kiểm tìm kiếm tiếng Việt, UUID, tính theo 100 g và đổi phiên. | Phần chỉnh sửa công thức và một số hộp thoại còn dùng TypeScript. |
-| Tập luyện và Cài đặt | Rust đọc buổi, ghi hiệp, bỏ qua, hoàn tất và sửa số liệu lịch sử. APK đã kiểm sáu thao tác trên Android 17. | Tạo buổi, giáo án và một số hộp thoại vẫn dùng mã cũ. |
+| Đăng nhập và thiết lập | Leptos mở màn Đăng nhập, tạo hồ sơ và mở Tổng quan cho tài khoản đã có hồ sơ. | Android bàn giao cho Angular khi người dùng đi sang các màn còn dùng host cũ. |
+| Tổng quan và Lịch ăn | Rust điều phối Tổng quan, ảnh, đọc lịch ngày và tuần, ghi bữa, hoàn tác, sao chép và thay kế hoạch ăn. | Angular còn điều khiển trang Lịch ăn và các hộp thoại của trang. |
+| Quản lý | Rust đọc, thêm, sửa và xóa nguyên liệu, công thức và các liên kết nguyên liệu. | Biểu mẫu và hộp thoại Quản lý còn cần Angular. |
+| Tập luyện và Cài đặt | Rust xử lý buổi đang tập, bản nháp hiệp, thời gian nghỉ, ghi hiệp và số liệu lịch sử. | Tạo buổi, chỉnh giáo án, các biểu mẫu và luồng điều hướng còn dùng mã cũ. |
 | SQLite và đồng bộ | Rust khởi tạo SQLite của từng tài khoản. Khi xác nhận đến trễ, Rust hợp nhất các thay đổi trong giao dịch của Android. | Worker Java vẫn gửi yêu cầu và ghi trạng thái đồng bộ. |
 | Lịch nhắc | Rust tính lịch và Capacitor giao cho Android. Sau reboot và mở khóa, hệ điều hành đã phát nhắc bữa tối và nhắc tuần trước khi mở ứng dụng. | Android giữ lịch, quyền và việc phát thông báo. |
 
@@ -47,6 +47,35 @@ Cùng phép đếm cho 276 tệp. Bốn tệp mới nối giao diện Android v�
 | `src/app/core/account/dashboard-photo-draft.ts` | Chuyển chỉnh sửa và trạng thái lưu của nháp ảnh sang Rust. Kho ảnh native giữ nội dung ảnh theo tài khoản. |
 | `src/app/core/account/dashboard-refresh.ts` | Nối lần đọc SQLite với bộ điều phối Rust. Rust bỏ kết quả của ngày hoặc phiên đã hết hiệu lực. |
 | `src/app/features/dashboard/leptos-elements.ts` | Đăng ký các thành phần Ionic cần cho khung Tổng quan do Leptos dựng. |
+
+## Các mô-đun bổ sung đến commit `47f7197c`
+
+Git ghi nhận 284 tệp theo cùng bộ lọc. Bảng dưới liệt kê tám tệp mới và vai trò trên Android.
+
+| Tệp TypeScript | Vai trò hiện tại |
+|---|---|
+| `src/app/core/account/recipe-data.ts` | Gọi Rust để đọc, tạo, sửa, xóa công thức. Giữ đúng kết nối của giao dịch ngoài khi lưu bữa từ ảnh. |
+| `src/app/core/services/ai/ai-request-error.ts` | Chuyển lỗi nhà cung cấp thành lỗi ứng dụng sau khi nhận trạng thái HTTP. |
+| `src/app/core/services/ai/daily-insight-request.ts`, `src/app/core/services/ai/food-photo-request.ts` | Chuẩn bị yêu cầu nhận xét, phân tích ảnh và kiểm đầu ra của nhà cung cấp. |
+| `src/app/core/services/ai/dashboard-groq.ts`, `src/app/core/services/ai/groq-platform.ts` | Điều phối yêu cầu Groq và chuyển dữ liệu qua bộ dựng yêu cầu WASM. Plugin giữ khóa và kiểm phiên trước khi gửi. |
+| `src/app/core/signed-in/angular-runtime.ts`, `src/app/core/signed-in/document-runtime.ts` | Nối sự kiện mạng, hiển thị, thời gian và kho dữ liệu của host với bộ điều phối vòng đời Rust. |
+
+Trên Android, Rust thay kế hoạch ăn, sao chép món, ngày và tuần. Luồng Quản lý đã kiểm tạo, sửa và xóa công thức. Các biểu mẫu và hộp thoại của Quản lý vẫn dùng host Angular.
+
+## Phạm vi của bản Tổng quan độc lập
+
+Cây bản dựng `cbaaede1690666466c457b2dc63ef7962fa57317` có 300 tệp TypeScript theo cùng bộ lọc. Mười sáu tệp mới nối các bộ điều phối Rust với Android và các màn còn dùng Angular.
+
+| Tệp TypeScript | Vai trò hiện tại |
+|---|---|
+| `src/app/core/account/calendar-hydration.ts` | Chuyển lượt đọc ngày hoặc tuần, điều kiện phiên còn hiệu lực và kết quả cho Rust. |
+| `src/app/core/account/native-profile.ts` | Đọc chủ, thế hệ và trạng thái thu hồi từ cổng native trước khi dùng kết nối SQLite. |
+| `src/app/core/signed-in/native-runtime.ts`, `src/app/core/signed-in/native-platform.ts` | Nối vòng đời màn Tổng quan độc lập với kết nối SQLite, mạng, ảnh, lời nhắc và trạng thái đồng bộ. |
+| `src/app/core/signed-in/native-catalog.ts`, `src/app/core/services/seed/json-catalog-seed.ts` | Hẹn nạp danh mục. Khi plugin báo thiếu trước khi ghi, dùng cùng nguồn JSON và cùng giao dịch với host cũ. |
+| `src/app/core/stores/fitness-session-runtime.ts` | Nối FitnessStore và đồng hồ nghỉ với Rust. LocalStorage giữ bản nháp, SQLite giữ hiệp đã xác nhận. |
+| `src/app/features/dashboard/leptos/entry.ts`, `src/app/features/dashboard/leptos/enabled.ts`, `src/app/features/dashboard/leptos/document.ts`, `src/app/features/dashboard/leptos/resident.ts` | Chọn điểm vào Android, mở Dashboard Rust và giữ phiên màn hình khi đi sang màn khác. |
+| `src/app/features/dashboard/leptos/standalone-host.ts`, `src/app/features/dashboard/leptos/standalone-platform.ts`, `src/app/features/dashboard/leptos/standalone-types.ts` | Chuyển thao tác của bộ điều khiển Rust tới WebView, plugin ảnh, SQLite và nhà cung cấp AI. |
+| `src/app/features/dashboard/leptos/angular-navigation.ts`, `src/app/features/dashboard/leptos/retained.page.ts` | Bàn giao cho Ionic Router khi đi sang màn chưa chuyển. Khi quay lại, host gắn lại cùng Dashboard. |
 
 ## Phạm vi kiểm kê ban đầu
 

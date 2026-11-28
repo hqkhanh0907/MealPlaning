@@ -1,0 +1,22 @@
+import type { AccountReply } from '../../../core/account/account-auth-port';
+import { openSignedInRuntime } from '../../../core/signed-in/native-runtime';
+import { openDashboardDocument, type DashboardEntrance } from './document';
+import type { StandaloneModule } from './standalone-types';
+
+export function enterDashboard(
+  wasm: StandaloneModule,
+  input: DashboardEntrance,
+  identity: () => Promise<AccountReply>,
+): Promise<{ visible(): void; free(): void }> {
+  return openDashboardDocument(wasm, input, identity, (data, events) =>
+    openSignedInRuntime(
+      {
+        ownerId: data.ownerId,
+        generation: data.generation,
+        profile: data.profile,
+        preparedByOnboarding: data.prepared,
+      },
+      events,
+    ),
+  );
+}

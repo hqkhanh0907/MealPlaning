@@ -199,6 +199,27 @@ impl Drop for AndroidOnboardingStartup {
     }
 }
 
+async fn existing(s: &Session, profile: JsValue, prepared: bool) -> Result<JsValue, JsValue> {
+    let path = call(&s.bridge, "path", &JsValue::NULL)?
+        .as_string()
+        .unwrap_or_default();
+    if !matches!(path.trim_end_matches('/'), "" | "/tabs" | "/tabs/dashboard")
+        || field(&profile, "onboarding_completed").as_f64() != Some(1.)
+    {
+        return Ok(JsValue::UNDEFINED);
+    }
+    let args = Object::new();
+    Reflect::set(&args, &"ownerId".into(), &s.owner.id.as_str().into())?;
+    Reflect::set(
+        &args,
+        &"generation".into(),
+        &s.owner.generation.as_str().into(),
+    )?;
+    Reflect::set(&args, &"profile".into(), &profile)?;
+    Reflect::set(&args, &"prepared".into(), &prepared.into())?;
+    request(&s.bridge, "dashboardStart", &args).await
+}
+
 pub(super) async fn start(bridge: Function, owner: Identity) -> Result<JsValue, JsValue> {
     let s = Rc::new(Session {
         bridge,
@@ -214,11 +235,12 @@ pub(super) async fn start(bridge: Function, owner: Identity) -> Result<JsValue, 
     if let Ok(row) = s.profile().await
         && !row.is_null()
     {
-        return Ok(JsValue::UNDEFINED);
+        return existing(&s, row, false).await;
     }
     s.action("init", none).await?;
-    if !s.profile().await?.is_null() {
-        return Ok(JsValue::UNDEFINED);
+    let local = s.profile().await?;
+    if !local.is_null() {
+        return existing(&s, local, true).await;
     }
     if let Ok(reply) = s.action("syncStatus", none).await {
         s.revision(&reply);
@@ -228,8 +250,9 @@ pub(super) async fn start(bridge: Function, owner: Identity) -> Result<JsValue, 
     {
         s.revision(&reply);
     }
-    if !s.profile().await?.is_null() {
-        return Ok(JsValue::UNDEFINED);
+    let restored = s.profile().await?;
+    if !restored.is_null() {
+        return existing(&s, restored, true).await;
     }
     s.action("remember", none).await?;
     let host = request(&s.bridge, "onboardingHost", none)

@@ -91,7 +91,7 @@ Nếu chỉ dựng được màn đầu rồi giao mọi nút của chính Dashb
 `src/app/features/calendar/calendar.page.ts` tiêu thụ yêu cầu điều hướng. `src/app/tabs`, `src/app/app.ts` và `database.provider.ts` sở hữu các phần của shell.
 `src/app/core/services/{camera,ai,notifications}`, `core/account/{account-sync,dashboard-read}.ts` và `core/stores/profile.store.ts` cung cấp tác dụng phụ liên màn.
 Bộ đối chứng có `dashboard.store.spec.ts`, `dashboard-photo-recovery.spec.ts`, `dashboard.page.spec.ts`, `dashboard-view.parity.ts` và các phép so snapshot/presentation Rust.
-Đây là kiểm kê từ nguồn hiện tại. Các phép đo Dashboard độc lập phía trên chưa chạy.
+Bảng trên ghi hợp đồng trước triển khai. Các mục sau ghi kết quả theo từng bản dựng.
 
 ## Lát bộ điều khiển đọc dưới host Angular
 
@@ -128,3 +128,68 @@ Khi ngày hệ thống chuyển thật sang 29/11, cả hai hiển thị “Ch�
 Trong phép thử riêng, driver dịch ngày của WebView và giữ phản hồi JNI thật khoảng 201 mili giây trước khi giao cho ứng viên.
 Phản hồi 200 kcal của ngày 28 về sau không ghi đè 0 kcal của ngày 29. Phòng thử đã khôi phục ngày và tháo các công cụ đo.
 Dashboard vẫn khởi động Angular. Lát này chỉ thay bộ điều phối đọc và cách bảo vệ dữ liệu theo phiên.
+
+## Lát mở trực tiếp Dashboard cho người đã hoàn tất hồ sơ
+
+Ba đường Android thử nghiệm là `/`, `/tabs` và `/tabs/dashboard`. Cả ba xác nhận danh tính thật từ vault và hồ sơ đã hoàn tất trước khi mount.
+Trong giai đoạn thử, cờ `standaloneDashboardEnabled` chỉ bật trong bản sao nguồn dùng cho nghiệm thu.
+
+| Nơi gọi                      | Hành vi cũ                                                                        | Bước thay thế                                                                                                          | Ca hồi quy                                                                            |
+| ---------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Khởi động tài khoản          | Angular xác nhận phiên và hồ sơ, có thể khôi phục workspace trước khi chọn trang. | Chỉ sau khi đọc thấy hồ sơ hoàn tất, Rust trao ba đường Dashboard cho host độc lập.                                    | Trang mới đã đăng nhập, hồ sơ vừa khôi phục, tài khoản hết hạn và deep link Settings. |
+| Số liệu, seed, mạng và lịch  | App quản lý listener, ngày, seed, đồng bộ, quyền và thanh trạng thái.             | Dùng lifecycle chung. Angular nhận lại chủ ở cùng document khi sang màn đích.                                          | Seed một lần, không xin quyền khi mở trang, báo ngoại tuyến và lỗi SQLite đúng chỗ.   |
+| Thanh điều hướng và bữa chờ  | Ionic đi đến màn khác và truyền yêu cầu Calendar bằng mã một lần.                 | Rust dựng bốn tab. Lần sang màn Angular dùng chính history và cùng bộ token WASM.                                      | So nhãn, ngày, bữa, focus, URL; thử Back khi tạo món chưa lưu trong Calendar.         |
+| Nhận xét và ảnh              | Store giữ nội dung theo phiên, kiểm dữ liệu trước và sau trả lời.                 | Một phiên Rust giữ nháp và kết quả trong RAM. Host Angular gắn lại chính phiên khi Back.                               | Giữ chỉnh sửa và nhận xét qua Back; thu hồi phiên khi AI đang trả lời.                |
+| Chỉnh/lưu ảnh                | Chọn ảnh, xác nhận ảnh cũ, lưu các khẩu phần được chọn; lỗi giữ bản nháp.         | Tái dùng MealPlanPhoto, DashboardPhotoDraft và facade Groq. Cổng JS chỉ chuyển dữ liệu ảnh sang yêu cầu phân tích.     | Chỉ đọc metadata khi mở, đọc có xác nhận khi bấm, lỗi lưu rồi gửi lại cùng capture.   |
+| Lỗi hoặc chuyển màn thất bại | Lỗi đọc SQLite hiển thị thử lại. Nhập tay chỉ bỏ nháp khi đã sang đúng Calendar.  | Rust giữ dữ liệu nếu điều hướng không đến đích. Thiếu plugin đọc native lúc mở dùng shell tương thích với lý do riêng. | Kiểm cả màn lỗi độc lập, dấu fallback và bản nháp sau hủy điều hướng.                 |
+
+Bản preview production dùng Rust 1.100.1 và WASM thật. Các API Android được thay bằng fixture trong Chrome.
+Cả ba đường vào đều hiện 200 kcal mà không tải chunk Angular. Sau khi mở Lịch ăn, Angular tải một lần trong cùng document.
+Back giữ tên món đã sửa và nhận xét AI. Lịch ăn nhận đúng yêu cầu chọn bữa; nút Back trên form tạo món hiện xác nhận bỏ thay đổi.
+Chọn ở lại giữ nguyên URL và tên món chưa lưu. Lỗi SQLite và trạng thái ngoại tuyến vẫn hiển thị trong Rust.
+Khi thiếu plugin đọc native, preview chuyển sang Angular và ghi dấu `summary-unavailable`.
+Lượt Chrome này dùng IPC tổng hợp. Các kết quả Android thật nằm ở phần tiếp theo.
+
+### Kết quả stress và kiểm chéo trước khi bật
+
+Bản Dashboard trong RAM báo CalendarStore sau khi MealPlanPhoto xác nhận ghi thành công và sau khi kiểm lại binding.
+Calendar đã mở từ trước đọc lại và hiển thị tên món vừa lưu khi người dùng quay lại.
+Nếu trình duyệt đã chuyển history bằng Back, hệ thống tiếp nhận chính URL đó. Bài kiểm giữ nguyên đường dẫn `/settings/body?q=a%2Fb%20c&flag=x%26y#section-two`.
+Codex Rescue đánh giá lại việc báo thay đổi bữa, seed dự phòng và phiên mang `session_revoked`. Phép kiểm độc lập không xác nhận thêm lỗi tại các điểm này.
+
+APK thử đầu `c3b09e578df90e6dd05c44d00ddb987202024637d2f1bf252a5172f50801ac0b` chạy trên API 37, arm64-v8a và trang nhớ 16 KiB.
+Ba route lạnh hiển thị 200 kcal đã ăn và 500 kcal dự kiến. WebView không tải hai chunk bootstrap và Angular core xác định từ chính APK này.
+Hai ảnh đầu tiên, Tổng quan và Cài đặt, khớp từng pixel ứng dụng với APK đối chứng.
+Thử nghiệm trên thiết bị phát hiện một lỗi chưa xuất hiện khi gọi history.back() qua Chrome: Back vật lý để nguyên Cài đặt sau lần bàn giao Angular đầu.
+Từ đó, thao tác chuyển màn chủ động phải tạo Dashboard trong Ionic outlet rồi gọi Router tới màn đích. Popstate đã di chuyển giữ nguyên history.
+Bản thử đầu vẫn khôi phục đúng ảnh sau khi Android lưu Activity và thu hồi tiến trình. PID mới nhận kết quả từ chính PhotoPicker còn mở.
+B không đọc được ảnh A; A đăng nhập lại phải xác nhận. Lỗi ghi SQLite giữ nguyên bản nháp; bấm Lưu hai lần chỉ tạo một receipt và một bữa.
+Cờ phát hành vẫn tắt trong lần kiểm đầu tiên bằng nút Back vật lý.
+
+APK sửa Back `32c1cb007a754f37f651ec6b84dac7c50accd9be391a0ac51a1750756a953c46` đã chạy lại trên cùng thiết bị với cùng dữ liệu.
+Back vật lý từ Cài đặt trở về Dashboard. Back ở tab Lịch ăn giữ nguyên tab như bản cũ; chạm Tổng quan giữ nguyên nháp ảnh và nhận xét AI.
+Hủy hộp xác nhận trên form tạo món giữ tên đang nhập. Trở lại đường dẫn Cài đặt qua lịch sử giữ cả query đã mã hóa và fragment.
+Quản lý và Tập luyện mở đúng route. Lịch ăn đặt focus vào đúng món chờ được chọn từ Dashboard.
+Cả năm ảnh 720×1280 khớp từng pixel trong vùng ứng dụng. Sự khác biệt dự kiến trong DOM của màn lạnh là không có Angular.
+
+### Nghiệm thu APK cuối
+
+APK `41d42566b520dd160be4b78533374f12b5544612e6bb3b983077e71816e71eae` thuộc cây `cbaaede1690666466c457b2dc63ef7962fa57317`, ARM64/API 37.
+Trên cả ba route lạnh, WebView hiển thị đúng 200/500 kcal mà không tải chunk khởi động hoặc Angular core trong APK.
+Năm ảnh vùng ứng dụng khớp hoàn toàn với đối chứng. Back vật lý từ Cài đặt, bốn tab, focus món chờ, hủy form chưa lưu và URL mã hóa đều đạt.
+PhotoPicker chuyển kết quả thực từ tiến trình 4573 đã bị thu hồi sang tiến trình 5563. B bị từ chối khi đọc ảnh A.
+A xác nhận khi đăng nhập lại. Lỗi SQLite giữ nguyên 82,25 gram; hai lần bấm thử lại chỉ tạo một receipt, một bữa phụ 123,375 kcal.
+Bộ thử dùng tài khoản tổng hợp và phản hồi Groq giả lập, còn SQLite, trình chọn ảnh và thao tác hệ điều hành chạy thật.
+Một lượt force-stop và mở lại cho TotalTime/WaitTime 1.479/1.491 ms, so với 1.398/1.401 ms trên đối chứng.
+Máy chủ quan sát đủ số liệu sau 1.705 ms trên ứng viên và 1.665 ms trên đối chứng. Đây là hai quan sát đơn lẻ.
+Hai suite Chrome dùng tài nguyên giải nén từ chính APK này đều đạt, gồm suite đăng nhập ban đầu giữ nguyên fixture của bridge cũ.
+
+Android hiện mở Tổng quan độc lập theo mặc định cho tài khoản đã hoàn tất hồ sơ. Khi đi sang màn còn cần Angular, ứng dụng giữ cùng phiên Tổng quan và tuân theo lịch sử của Ionic.
+
+Nếu tài liệu hiện tại còn giao dịch SQLite, màn sau dùng lại đúng kết nối theo tài khoản và thế hệ. Khi chỉ có bridge cũ và chưa mở kết nối, ứng dụng đi qua luồng khởi tạo thông thường.
+
+Sau reboot và mở khóa bằng PIN, Android đăng lời nhắc “Bữa sáng” trước khi mở lại HealthMate. Lời nhắc xuất hiện trễ 10,351 giây so với lịch hệ điều hành vừa khôi phục. Android hẹn lại cho sáng hôm sau. [Bản ghi sau reboot](</Users/khanhhuynh/.codex/visualizations/2026/11/28/01a220fb-eea4-7783-9fa4-e52500fb4c33/capacitor-leptos-mobile-services/standalone-dashboard-native-runtime-api37/final-reboot/result.json>).
+
+[Ảnh, điều hướng và thời gian mở trên Android 17](/Users/khanhhuynh/.codex/visualizations/2026/11/28/01a220fb-eea4-7783-9fa4-e52500fb4c33/capacitor-leptos-dashboard-standalone/android-api37/README.md) · [Các chunk thực sự tải ở ba route lạnh](/Users/khanhhuynh/.codex/visualizations/2026/11/28/01a220fb-eea4-7783-9fa4-e52500fb4c33/capacitor-leptos-dashboard-standalone/android-api37/release/provenance.json)
+
+[Back, guard và query đã mã hóa](/Users/khanhhuynh/.codex/visualizations/2026/11/28/01a220fb-eea4-7783-9fa4-e52500fb4c33/capacitor-leptos-dashboard-standalone/android-api37/release/trace.json) · [Tiến trình, đổi tài khoản và receipt ảnh](/Users/khanhhuynh/.codex/visualizations/2026/11/28/01a220fb-eea4-7783-9fa4-e52500fb4c33/capacitor-leptos-dashboard-standalone/android-api37/release/recovery/trace.json) · [Bộ kiểm Chrome từ APK cuối](/Users/khanhhuynh/.codex/visualizations/2026/11/28/01a220fb-eea4-7783-9fa4-e52500fb4c33/capacitor-leptos-dashboard-standalone/chrome/release-apk/result.json)

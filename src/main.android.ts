@@ -3,6 +3,9 @@ import { SplashScreen } from '@capacitor/splash-screen';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import type { AccountAuthPort } from './app/core/account/account-auth-port';
 import { loadLeptosModule, type LeptosModule } from './app/core/leptos-module';
+import { standaloneDashboardEnabled } from './app/features/dashboard/leptos/enabled';
+import type { DashboardEntrance } from './app/features/dashboard/leptos/document';
+import type { StandaloneModule } from './app/features/dashboard/leptos/standalone-types';
 import { environment } from './environments/environment';
 
 interface StartupHandle {
@@ -58,6 +61,15 @@ async function launch(): Promise<void> {
             return auth.identity();
           case 'hasLegacy':
             return Object.hasOwn(localStorage, 'mealplan.session.v1');
+          case 'dashboardStart':
+            if (!standaloneDashboardEnabled) return;
+            return import('./app/features/dashboard/leptos/entry').then((m) =>
+              m.enterDashboard(
+                wasm as StartupModule & StandaloneModule,
+                data as DashboardEntrance,
+                () => auth.identity(),
+              ),
+            );
           case 'host':
             return mountHost();
           case 'path':
