@@ -4,6 +4,7 @@ use std::{cell::Cell, rc::Rc};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::HtmlElement;
+mod startup;
 
 #[derive(Clone, Copy, Default)]
 struct Errors {

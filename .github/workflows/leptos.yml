@@ -33,7 +33,12 @@ jobs:
         env:
           LEPTOS_PKG: ${{ github.workspace }}/target/leptos-web
           CHROME_BIN: google-chrome
-      - run: npm run build:leptos
+      - name: Verify signed-out Android startup in the production bundle
+        env:
+          CHROME_BIN: google-chrome
+        run: |
+          npm run build -- --stats-json --output-path "$RUNNER_TEMP/healthmate-startup"
+          node crates/healthmate-leptos/tests/account-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json"
       - name: Verify account-scoped native reads
         run: |
           cargo fmt --manifest-path crates/healthmate-capacitor/Cargo.toml --check

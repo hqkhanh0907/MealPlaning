@@ -1,0 +1,113 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { SplashScreen } from '@capacitor/splash-screen';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import type { AccountAuthPort } from './app/core/account/account-auth-port';
+import { loadLeptosModule, type LeptosModule } from './app/core/leptos-module';
+import { environment } from './environments/environment';
+
+interface StartupHandle {
+  visible(): void;
+  free(): void;
+}
+type Bridge = (name: string, data?: unknown) => unknown;
+interface StartupModule extends LeptosModule {
+  startAndroidAccount(bridge: Bridge): Promise<StartupHandle | undefined>;
+}
+
+async function mountHost(): Promise<HTMLElement> {
+  const [{ initialize }, app, content] = await Promise.all([
+    import('@ionic/core/components'),
+    import('@ionic/core/components/ion-app.js'),
+    import('@ionic/core/components/ion-content.js'),
+  ]);
+  document.documentElement.classList.add('ion-ce');
+  initialize();
+  app.defineCustomElement();
+  content.defineCustomElement();
+  const shell = document.createElement('ion-app');
+  const page = document.createElement('app-leptos-account');
+  page.className = 'ion-page';
+  page.dataset['rustStartup'] = 'account';
+  const scroll = document.createElement('ion-content');
+  scroll.className = 'account-content';
+  const host = document.createElement('div');
+  scroll.append(host);
+  page.append(scroll);
+  shell.append(page);
+  document.querySelector('app-root')!.replaceChildren(shell);
+  delete document.documentElement.dataset['theme'];
+  return host;
+}
+
+async function launch(): Promise<void> {
+  if (Capacitor.getPlatform() === 'android') {
+    try {
+      const wasm = (await loadLeptosModule()) as StartupModule;
+      const auth =
+        registerPlugin<Pick<AccountAuthPort, 'capability' | 'identity' | 'authenticate'>>(
+          'MealPlanAccount',
+        );
+      const bridge: Bridge = (name, data) => {
+        switch (name) {
+          case 'capability':
+            return auth.capability();
+          case 'identity':
+            return auth.identity();
+          case 'hasLegacy':
+            return Object.hasOwn(localStorage, 'mealplan.session.v1');
+          case 'host':
+            return mountHost();
+          case 'path':
+            return location.pathname;
+          case 'accountUrl':
+            history.replaceState(history.state, '', '/account');
+            return;
+          case 'forgetIdentity':
+            localStorage.removeItem('mealplan.account.v2');
+            return;
+          case 'splash':
+            return SplashScreen.hide();
+          case 'cancel':
+            return LocalNotifications.cancel({
+              notifications: (data as number[]).map((id) => ({ id })),
+            });
+          case 'authenticate':
+            return auth.authenticate({
+              ...(data as { username: string; password: string; name?: string }),
+              databasePrefix: environment.dbName.replace(/\.db$/, ''),
+            });
+          case 'home':
+            location.replace('/');
+            return;
+          default:
+            throw Error('Unknown startup operation.');
+        }
+      };
+      const handle = await wasm.startAndroidAccount(bridge);
+      if (handle) {
+        const visible = (): void => {
+          if (!document.hidden) handle.visible();
+        };
+        document.addEventListener('visibilitychange', visible);
+        window.addEventListener('pageshow', visible);
+        window.addEventListener('popstate', visible);
+        const hide = (event: PageTransitionEvent): void => {
+          if (event.persisted) return;
+          document.removeEventListener('visibilitychange', visible);
+          window.removeEventListener('pageshow', visible);
+          window.removeEventListener('popstate', visible);
+          window.removeEventListener('pagehide', hide);
+          handle.free();
+        };
+        window.addEventListener('pagehide', hide);
+        visible();
+        return;
+      }
+    } catch {
+      /* The authenticated shell can also recover a missing native plugin or Wasm asset. */
+    }
+  }
+  await import('./main');
+}
+
+void launch();

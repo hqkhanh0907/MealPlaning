@@ -1,0 +1,5 @@
+@use 'sass:meta';
+
+[data-rust-startup='account'] {
+  @include meta.load-css('../app/features/account/account.page');
+}

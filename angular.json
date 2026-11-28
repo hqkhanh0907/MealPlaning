@@ -58,6 +58,7 @@
           },
           "configurations": {
             "production": {
+              "browser": "src/main.android.ts",
               "budgets": [
                 {
                   "type": "initial",
@@ -134,6 +135,7 @@
             },
             "leptos": {},
             "angular-reference": {
+              "browser": "src/main.ts",
               "assets": [
                 {
                   "glob": "**/*",
