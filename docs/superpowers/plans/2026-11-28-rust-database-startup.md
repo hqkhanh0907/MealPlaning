@@ -26,3 +26,22 @@ Khi ứng dụng mở, WebView gọi `MealPlanSync.initializeDatabase` trước 
 Ca `new_databases_match_the_original_android_schema_and_sync_triggers` chạy trên hai cơ sở dữ liệu mới. Nó so bảng, cột, chỉ mục, khóa ngoại, tên trigger và hàng ban đầu. Ba thao tác thêm, sửa và xóa nguyên liệu tăng phiên bản đồng bộ đúng ba lần.
 
 Cùng ca kiểm cũng đạt khi dùng mã Angular lấy trực tiếp từ commit `367cef88`. Bộ kiểm Chrome trên đúng các tệp chuẩn bị push đạt 1.121 ca.
+
+## Tải lại WebView trong lúc đang ghi
+
+Trên Android 17, APK `70da3ea149f12aa190177864909930547b1923b2fdb5663f8b278a83579a7bc9` gặp lỗi sau khi hoàn tất onboarding và tải lại trang. Trang mới không thể mở SQLite. Kết nối Capacitor của trang trước còn giữ một giao dịch ở chế độ journal DELETE. Một tiến trình SQLite khác cũng báo SQLITE_BUSY. Rust hết thời gian chờ sau 5.124 mili giây.
+
+Trên cùng máy và tài khoản thử, lệnh ROLLBACK trên kết nối cũ giải phóng khóa. Rust mở lại schema 13 sau 10 mili giây. Hồ sơ đã lưu vẫn còn. Phép thử can thiệp này xác định nguyên nhân trước khi sửa.
+
+| Điểm gọi | Hành vi khi khởi động lại |
+|---|---|
+| NativeDatabase.initialize | Trang mới kiểm tra giao dịch trên đúng kết nối của WebView trước khi gọi Rust. |
+| NativeDatabase.withTransaction | Một service mở sau trong cùng trang giữ nguyên giao dịch do service đang chạy sở hữu. |
+| WorkManager hoặc WebView thứ hai | Plugin giữ danh sách kết nối riêng cho từng Bridge. Lệnh ROLLBACK chỉ dùng kết nối do Bridge hiện tại cung cấp. |
+| Lỗi khi hủy giao dịch | Khởi tạo dừng. Lần thử lại kiểm tra lại kết nối trước khi gọi Rust. |
+
+Chạy `ng test --include=src/app/core/services/database/native-database.reopen.spec.ts --include=src/app/core/services/database/native-database.transaction.spec.ts --include=src/app/core/services/database/native-database.migration.spec.ts --watch=false --browsers=ChromeHeadless`. Trước khi sửa, hai trong bốn ca tái hiện lỗi. Sau khi sửa, cả bảy ca đạt.
+
+Chạy `cargo test --locked --manifest-path crates/healthmate-capacitor/Cargo.toml --test bootstrap`. Cả ba ca đạt. Một ca dùng hai kết nối SQLite trên cùng tệp, xác nhận Rust giữ nguyên giao dịch của kết nối khác. Khi chủ giao dịch hủy thay đổi chưa xong, Rust mở lại và đọc đúng giá trị đã lưu.
+
+Trên Android 17, bản sửa tự hoàn tác giao dịch của tài liệu WebView cũ. Dòng chưa commit biến mất. Hồ sơ đã lưu vẫn còn và Rust mở được schema 13. Một lần ghi sau đó tăng change_version từ 238 lên 239. SHA-256 của APK là `ff46a10eeb4b25a665f5f3a62aba91e9a1abc6bbdc2ad54b2e2bbb4ec8792c05`.

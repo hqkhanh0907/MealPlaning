@@ -26,7 +26,7 @@ export class AccountSync {
     const owner = this.session.current()?.id;
     if (!this.session.required || !owner) return;
     this.resetForOwner(owner);
-    await prepareWorkspace(this.db);
+    if (!this.db.workspaceSchemaReady) await prepareWorkspace(this.db);
     if (this.session.current()?.id !== owner) return;
     this.ready = true;
     await this.refreshStatus(false);

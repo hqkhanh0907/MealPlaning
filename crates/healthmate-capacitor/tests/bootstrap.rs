@@ -20,6 +20,39 @@ fn new_databases_match_the_original_android_schema_and_sync_triggers() {
 }
 
 #[test]
+fn reopening_preserves_committed_rows_after_the_old_connection_releases_its_transaction() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = "aaaaaaaaaaaaaaa";
+    let name = format!("healthmate_{owner}");
+    initialize_database(root.path(), owner, &name).unwrap();
+    let old = Connection::open(root.path().join(format!("{name}SQLite.db"))).unwrap();
+    old.pragma_update(None, "journal_mode", "DELETE").unwrap();
+    old.execute_batch(
+        "INSERT INTO app_config(key,value) VALUES ('probe', 'saved');
+         BEGIN EXCLUSIVE;
+         UPDATE app_config SET value='unfinished' WHERE key='probe';",
+    )
+    .unwrap();
+    assert!(matches!(
+        initialize_database(root.path(), owner, &name),
+        Err(ReadError::Query)
+    ));
+    assert!(!old.is_autocommit());
+    old.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(
+        initialize_database(root.path(), owner, &name).unwrap(),
+        SCHEMA_VERSION
+    );
+    assert_eq!(
+        old.query_row("SELECT value FROM app_config WHERE key='probe'", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .unwrap(),
+        "saved"
+    );
+}
+
+#[test]
 fn a_new_account_opens_its_own_database_and_reopens_without_resetting_user_rows() {
     let root = tempfile::tempdir().unwrap();
     let an = "aaaaaaaaaaaaaaa";

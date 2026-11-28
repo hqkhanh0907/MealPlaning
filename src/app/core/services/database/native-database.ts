@@ -30,6 +30,7 @@ type Primitive = string | number | boolean | null;
 type SqlParam = Primitive | Uint8Array;
 
 export class NativeDatabase extends Database {
+  private static readonly documentConnections = new Map<string, Promise<void>>();
   private readonly sqlite = new SQLiteConnection(CapacitorSQLite);
   private db: SQLiteDBConnection | null = null;
   private initPromise: Promise<void> | null = null;
@@ -53,10 +54,12 @@ export class NativeDatabase extends Database {
 
   private async doInitialize(): Promise<void> {
     try {
-      const prepared = await this.prepareRustDatabase();
       const nativeConnection = new SQLiteDBConnection(this.name, DB_READONLY, CapacitorSQLite);
       const nativeState = await nativeConnection.isDBOpen().catch(() => null);
-      // A WebView reload loses the JS connection map while Android keeps the open handle.
+      if (this.ownerId) {
+        await this.adoptDocumentConnection(nativeState?.result ? nativeConnection : null);
+      }
+      const prepared = await this.prepareRustDatabase();
       this.db = nativeState
         ? nativeConnection
         : await this.sqlite.createConnection(
@@ -69,7 +72,10 @@ export class NativeDatabase extends Database {
 
       if (!nativeState?.result) await this.db.open();
       await this.db.execute('PRAGMA foreign_keys = ON;', false);
-      if (prepared) return;
+      if (prepared) {
+        this.workspacePrepared = true;
+        return;
+      }
       if (!nativeState) {
         try {
           await this.db.query('PRAGMA journal_mode = WAL;');
@@ -98,6 +104,22 @@ export class NativeDatabase extends Database {
         `Native database initialization failed: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
+  }
+
+  private adoptDocumentConnection(connection: SQLiteDBConnection | null): Promise<void> {
+    const adopted = NativeDatabase.documentConnections.get(this.name);
+    if (adopted) return adopted;
+    // A new document can inherit its own Bridge's open transaction. Another service in this document can own a live one.
+    const adoption = (async () => {
+      if (connection && (await connection.isTransactionActive()).result) {
+        await connection.execute('ROLLBACK;', false);
+      }
+    })().catch((error: unknown) => {
+      NativeDatabase.documentConnections.delete(this.name);
+      throw error;
+    });
+    NativeDatabase.documentConnections.set(this.name, adoption);
+    return adoption;
   }
 
   private async prepareRustDatabase(): Promise<boolean> {

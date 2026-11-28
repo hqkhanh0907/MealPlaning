@@ -13,6 +13,10 @@ export interface DatabaseStatement {
 
 export abstract class Database {
   abstract readonly hasActiveTransaction: boolean;
+  protected workspacePrepared = false;
+  get workspaceSchemaReady(): boolean {
+    return this.workspacePrepared;
+  }
 
   /**
    * Initialize the database: open connection, run schema DDL + migrations.
