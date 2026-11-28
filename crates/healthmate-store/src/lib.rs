@@ -13,7 +13,7 @@ mod query;
 mod schema;
 mod write;
 
-pub use catalog::seed_catalog;
+pub use catalog::{seed_catalog, seed_catalog_in};
 use rusqlite::Connection;
 pub use schema::{SCHEMA_VERSION, initialize};
 use std::fmt;

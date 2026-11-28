@@ -1,8 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
 import { firstValueFrom } from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
 import { Database } from '../database/database';
+import { SeedData, type FoodSeedCounts } from '../../account/seed-data';
 import type { SeedDishRecord, SeedIngredientRecord } from './seed-records';
 export type { SeedDishIngredient, SeedDishRecord, SeedIngredientRecord } from './seed-records';
 
@@ -67,9 +69,23 @@ const SEED_ARTIFACT_LOOKUP_CHUNK_SIZE = 400;
 export class SeedLoader {
   private readonly db = inject(Database);
   private readonly http = inject(HttpClient);
+  private readonly native = Capacitor.getPlatform() === 'android' ? inject(SeedData) : null;
+  private readonly startupBinding = this.native?.binding() ?? null;
   readonly dataRevision = signal(0);
 
-  async run(): Promise<{ ingredients: number; dishes: number }> {
+  async run(options: { retryUnconfirmed?: boolean } = {}): Promise<FoodSeedCounts> {
+    if (this.native) {
+      let unconfirmed = false;
+      const result = await this.native
+        .run(this.startupBinding, () => {
+          unconfirmed = true;
+        })
+        .catch((error) => {
+          if (!options.retryUnconfirmed || !unconfirmed) throw error;
+          return this.native!.run(this.startupBinding);
+        });
+      if (result.native) return this.publish(result.value, result.recoverRevision);
+    }
     const [ingredients, composites, dishes] = await Promise.all([
       firstValueFrom(this.http.get<SeedIngredientRecord[]>(INGREDIENTS_URL)),
       firstValueFrom(this.http.get<SeedIngredientRecord[]>(COMPOSITES_URL)),
@@ -80,6 +96,7 @@ export class SeedLoader {
     let ingredientCount = 0;
     let dishCount = 0;
     await this.db.withTransaction(async () => {
+      this.native?.assertBinding(this.startupBinding);
       const seededVersions = await this.loadSeededVersions([
         ...seedIngredients.map((rec) => rec.id),
         ...dishes.map((rec) => rec.id),
@@ -114,10 +131,17 @@ export class SeedLoader {
           dishCount += 1;
         }
       }
+      this.native?.assertBinding(this.startupBinding);
     });
 
-    if (ingredientCount > 0 || dishCount > 0) this.dataRevision.update((value) => value + 1);
-    return { ingredients: ingredientCount, dishes: dishCount };
+    return this.publish({ ingredients: ingredientCount, dishes: dishCount });
+  }
+
+  private publish(counts: FoodSeedCounts, recoverRevision = false): FoodSeedCounts {
+    this.native?.assertBinding(this.startupBinding);
+    if (recoverRevision || counts.ingredients > 0 || counts.dishes > 0)
+      this.dataRevision.update((value) => value + 1);
+    return counts;
   }
 
   private async processIngredient(rec: SeedIngredientRecord): Promise<boolean> {

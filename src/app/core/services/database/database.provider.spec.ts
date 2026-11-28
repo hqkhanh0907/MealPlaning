@@ -53,10 +53,12 @@ describe('provideDatabaseService startup orchestration', () => {
     };
   }
 
-  it('registers a single app initializer for database startup', () => {
+  it('registers a single app initializer for database startup', fakeAsync(() => {
     const { initializers } = configure();
     expect(initializers.length).toBe(1);
-  });
+    flushMicrotasks();
+    tick(SEED_STARTUP_DELAY_MS);
+  }));
 
   it('initializes database and profile before starting delayed seed load', fakeAsync(() => {
     const { calls, initStatus } = configure();

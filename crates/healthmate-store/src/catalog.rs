@@ -119,7 +119,11 @@ fn seeded(tx: &Transaction<'_>, id: &str) -> Result<Option<String>> {
         .optional()?)
 }
 
-fn ingredient(tx: &Transaction<'_>, raw: &Value) -> Result<usize> {
+fn ingredient(
+    tx: &Transaction<'_>,
+    raw: &Value,
+    before_write: &mut impl FnMut() -> Result<()>,
+) -> Result<usize> {
     let item: Ingredient = serde_json::from_value(raw.clone())?;
     let Ingredient {
         id,
@@ -138,6 +142,7 @@ fn ingredient(tx: &Transaction<'_>, raw: &Value) -> Result<usize> {
         else {
             return Ok(0);
         };
+        before_write()?;
         let changed = tx.execute(
             "UPDATE ingredient SET name=?1, calories=?2, protein=?3, carbs=?4, fat=?5, fiber=?6
             WHERE id=?7 AND source='db' AND updated_at IS NULL AND name=?8 AND category=?9
@@ -165,6 +170,7 @@ fn ingredient(tx: &Transaction<'_>, raw: &Value) -> Result<usize> {
         )?;
         return Ok(changed);
     }
+    before_write()?;
     tx.execute(
         "INSERT INTO ingredient (id,name,category,calories,protein,carbs,fat,fiber,source)
         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,'db')",
@@ -178,11 +184,16 @@ fn ingredient(tx: &Transaction<'_>, raw: &Value) -> Result<usize> {
     Ok(1)
 }
 
-fn dish(tx: &Transaction<'_>, raw: &Value) -> Result<usize> {
+fn dish(
+    tx: &Transaction<'_>,
+    raw: &Value,
+    before_write: &mut impl FnMut() -> Result<()>,
+) -> Result<usize> {
     let item: Recipe = serde_json::from_value(raw.clone())?;
     if seeded(tx, &item.id)?.is_some() {
         return Ok(0);
     }
+    before_write()?;
     tx.execute("INSERT INTO dish (id,name,type,servings,source,meal_tag,is_favorite) VALUES (?1,?2,'ingredient_based',?3,'db',?4,?5)",
         params![item.id,item.name_vi,item.servings,item.meal_tag,item.is_favorite])?;
     for (position, portion) in item.ingredients.iter().enumerate() {
@@ -207,17 +218,30 @@ fn dish(tx: &Transaction<'_>, raw: &Value) -> Result<usize> {
 }
 
 pub fn seed_catalog(db: &mut Connection) -> Result<(usize, usize)> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let (ingredients, dishes, _) = seed_catalog_in(&tx, || Ok(()))?;
+    tx.commit()?;
+    Ok((ingredients, dishes))
+}
+
+pub fn seed_catalog_in(
+    tx: &Transaction<'_>,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<(usize, usize, bool)> {
     let ingredients: Vec<Value> = serde_json::from_str(INGREDIENTS)?;
     let composites: Vec<Value> = serde_json::from_str(COMPOSITES)?;
     let dishes: Vec<Value> = serde_json::from_str(DISHES)?;
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let mut first_write = Some(before_write);
+    let mut prepare = || match first_write.take() {
+        Some(guard) => guard(),
+        None => Ok(()),
+    };
     let mut counts = (0, 0);
     for v in ingredients.iter().chain(&composites) {
-        counts.0 += ingredient(&tx, v)?;
+        counts.0 += ingredient(tx, v, &mut prepare)?;
     }
     for v in &dishes {
-        counts.1 += dish(&tx, v)?;
+        counts.1 += dish(tx, v, &mut prepare)?;
     }
-    tx.commit()?;
-    Ok(counts)
+    Ok((counts.0, counts.1, first_write.is_none()))
 }

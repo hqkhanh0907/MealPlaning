@@ -66,7 +66,7 @@ export function provideDatabaseService(): EnvironmentProviders {
 
           setTimeout(() => {
             void seedLoader
-              .run()
+              .run({ retryUnconfirmed: true })
               .then((inserted) => {
                 if (inserted.ingredients > 0 || inserted.dishes > 0) {
                   console.warn(

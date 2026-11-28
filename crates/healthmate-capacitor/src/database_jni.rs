@@ -129,3 +129,26 @@ pub extern "system" fn Java_com_healthmate_ai_sync_MealPlanWorkoutPlugin_workout
         },
     )
 }
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_healthmate_ai_sync_MealPlanSeedPlugin_seedNative<'a>(
+    env: JNIEnv<'a>,
+    _: JClass<'a>,
+    directory: JString<'a>,
+    owner: JString<'a>,
+    database: JString<'a>,
+    command: JString<'a>,
+    guard: JObject<'a>,
+) -> jstring {
+    invoke(
+        env,
+        Arguments {
+            directory,
+            owner,
+            database,
+            command,
+            guard,
+        },
+        "seed",
+        |dir, owner, db, command, guard| crate::seed_data::execute(dir, owner, db, command, guard),
+    )
+}

@@ -18,7 +18,7 @@ export async function accountData<T, C>(
   current: () => AccountIdentity | null,
   command: C,
   port: DataPort<C>,
-  scope: 'profile' | 'workout',
+  scope: 'profile' | 'workout' | 'seed',
   expectedGeneration?: string,
 ): Promise<DataResult<T>> {
   const label = scope.charAt(0).toUpperCase() + scope.slice(1);
