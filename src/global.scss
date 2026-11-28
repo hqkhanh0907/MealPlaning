@@ -15,6 +15,8 @@
 @use './app/features/management/leptos/standalone/management';
 @use './app/features/fitness/leptos/standalone/fitness';
 @use './app/features/settings/leptos/standalone/settings';
+@use './app/features/management/leptos/editors/ingredient';
+@use './app/features/management/leptos/editors/recipe';
 @use './app/features/onboarding/leptos/onboarding.page' with (
   $root: 'app-leptos-onboarding[data-rust-startup=onboarding]'
 );

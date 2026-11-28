@@ -1,0 +1,14 @@
+@use 'sass:meta';
+@use '../ingredient.page';
+@use './editor-overlays';
+
+app-leptos-ingredient-edit[data-standalone-ingredient] [data-editor-nutrients] {
+  display: contents;
+}
+
+.management-editor-sheet[data-sheet='usedBy'] {
+  @include meta.load-css('../../../../shared/components/dishes-using-sheet/dishes-using-sheet');
+}
+.management-editor-sheet[data-sheet='preview'] {
+  @include meta.load-css('../../../../shared/components/ai-lookup-sheet/ai-lookup-sheet');
+}

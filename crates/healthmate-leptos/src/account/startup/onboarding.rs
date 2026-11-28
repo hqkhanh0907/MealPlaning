@@ -199,11 +199,24 @@ impl Drop for AndroidOnboardingStartup {
     }
 }
 
+fn management_editor(path: &str) -> bool {
+    let Some(rest) = path.strip_prefix("/tabs/management/") else {
+        return false;
+    };
+    let mut parts = rest.trim_end_matches('/').split('/');
+    matches!(parts.next(), Some("dish" | "ingredient"))
+        && match parts.next() {
+            Some("new") => parts.next().is_none(),
+            Some("edit") => parts.next().is_some_and(|id| !id.is_empty()) && parts.next().is_none(),
+            _ => false,
+        }
+}
+
 async fn existing(s: &Session, profile: JsValue, prepared: bool) -> Result<JsValue, JsValue> {
     let path = call(&s.bridge, "path", &JsValue::NULL)?
         .as_string()
         .unwrap_or_default();
-    if !matches!(
+    let supported = matches!(
         path.trim_end_matches('/'),
         "" | "/tabs"
             | "/tabs/dashboard"
@@ -216,8 +229,8 @@ async fn existing(s: &Session, profile: JsValue, prepared: bool) -> Result<JsVal
             | "/settings/body"
             | "/settings/goals"
             | "/settings/activity"
-    ) || field(&profile, "onboarding_completed").as_f64() != Some(1.)
-    {
+    ) || management_editor(&path);
+    if !supported || field(&profile, "onboarding_completed").as_f64() != Some(1.) {
         return Ok(JsValue::UNDEFINED);
     }
     let args = Object::new();

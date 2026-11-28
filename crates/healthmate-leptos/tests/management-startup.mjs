@@ -11,11 +11,10 @@ export async function managementStartup({
   angular,
   report,
 }) {
-  const fixture = await readFile(
-    new URL('./management-startup-fixture.js', import.meta.url),
-    'utf8',
-  );
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: fixture });
+  for (const file of ['./management-startup-fixture.js', './fitness-startup-fixture.js']) {
+    const fixture = await readFile(new URL(file, import.meta.url), 'utf8');
+    await cdp('Page.addScriptToEvaluateOnNewDocument', { source: fixture });
+  }
   const cold = '[data-rust-startup=management]:not(.ion-page-hidden) ';
   const retained = 'app-retained-management:not(.ion-page-hidden) ';
   const search = '.search-input';
@@ -44,6 +43,8 @@ export async function managementStartup({
     );
   async function backKeepsOverlays(root, pressBack) {
     await click(root + 'button[aria-label="Tab món ăn"]');
+    await wait(()=>visible(root+'button[aria-label="Tuỳ chọn cho Canh đậu đối chiếu"]'),'the dish tab has loaded');
+    await wait(()=>visible(root+'button[aria-label="Mở menu tạo món"]'),'the create trigger belongs to dishes');
     await click(root + '.management-create__trigger');
     const scenarios = [
       [root + '.management-create__options', root + '.management-create__trigger'],
@@ -63,6 +64,7 @@ export async function managementStartup({
       await wait(async () => !(await visible(overlay)), 'explicitly closed ' + overlay);
     }
     await click(root + 'button[aria-label="Tab nguyên liệu"]');
+    await wait(()=>visible(root+'button[aria-label="Mở nguyên liệu Đậu xanh đối chiếu"]'),'ingredient tab restored');
   }
   await go('/tabs/management?catalog=a%2Fb#current');
   await wait(
@@ -109,7 +111,23 @@ export async function managementStartup({
   report.managementLocalTabs = true;
   await backKeepsOverlays(cold, () => ev('window.dispatchManagementHardwareBack()'));
 
-  await click(cold + '.management-create__trigger');
+  await click('[data-testid=tab-fitness]');
+  await wait(() => visible('[data-testid=workout-tab-plans]'), 'training tab bar');
+  await click('[data-testid=workout-tab-plans]');
+  await wait(
+    () => ev("location.pathname==='/training/plans' && !!document.querySelector('[ng-version]')"),
+    'the workout plan opens in Ionic',
+  );
+  await click('[data-testid=workout-back]');
+  await wait(
+    () => visible(retained + search),
+    'Ionic restores the source catalogue before opening an editor',
+  );
+  assert.equal(
+    await ev(`document.querySelector(${JSON.stringify(retained + search)}).value`),
+    'Đậu xanh',
+  );
+  await click(retained + '.management-create__trigger');
   await wait(() => visible('#ingr-field-name'), 'new ingredient editor opened in Angular');
   assert.equal(await ev('location.pathname'), '/tabs/management/ingredient/new');
   assert.equal(await ev("!!document.querySelector('[ng-version]')"), true);
@@ -169,8 +187,8 @@ export async function managementStartup({
     "managementTestCalls.filter(c=>['list','searchByName','listDishes'].includes(c.op)).map(c=>c.op)",
   );
   await go('/tabs/management/dish/new?mode=ai');
-  await wait(() => visible('#dish-field-name'), 'editor deep link stays in Ionic');
-  assert.equal(await ev("!!document.querySelector('[ng-version]')"), true);
+  await wait(() => visible('#dish-field-name'), 'direct editor deep link renders its form');
+  assert.equal(await ev('location.pathname+location.search'), '/tabs/management/dish/new?mode=ai');
   await go('/tabs/dashboard');
   await wait(() => visible('[data-rust-startup=dashboard] .dashboard-hero'), 'fresh Dashboard');
   await ev('window.blockNextManagementList=true');

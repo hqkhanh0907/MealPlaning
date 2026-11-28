@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { prepareTrainingHandoff, visitPlansAndReturn } from './training-handoff.mjs';
 export async function calendarStartup({
   cdp,
   ev,
@@ -13,6 +14,7 @@ export async function calendarStartup({
 }) {
   const fixture = await readFile(new URL('./calendar-startup-fixture.js', import.meta.url), 'utf8');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: fixture });
+  await prepareTrainingHandoff(cdp);
   const navigate = (path) => cdp('Page.navigate', { url: origin + path });
   const names = () =>
     ev(
@@ -188,12 +190,27 @@ export async function calendarStartup({
     ),
     '1.5',
   );
+  await click('ion-modal .logging-modal__close');
+  await wait(async () => !(await visible('ion-modal .search-input')), 'closed the cold library');
+  const retained = '[data-rust-retained=calendar] ';
+  await visitPlansAndReturn({ click, ev, visible, wait }, retained + '.calendar-swipe-area');
+  await click('[data-testid=tab-dashboard]');
+  await wait(
+    () => visible('[data-rust-retained=dashboard] .dashboard-hero'),
+    'retained dashboard before the return to Calendar',
+  );
+  await click('[data-testid=tab-calendar]');
+  await click(retained + 'button[aria-label="Thêm món vào Bữa sáng"]');
+  await wait(() => visible('ion-modal .search-input'), 'library in the retained Calendar');
 
   await ev(
     "const q=document.querySelector('ion-modal .search-input');q.value='ZZZ';q.dispatchEvent(new Event('input',{bubbles:true}));",
   );
   await textClick('ion-modal button', 'Tạo món mới');
-  await wait(() => visible('#dish-field-name'), 'Angular begins only on Management');
+  await wait(
+    () => visible('[data-standalone-recipe] #dish-field-name'),
+    'Ionic opens the shared Rust recipe editor',
+  );
   assert.ok(await ev("!!document.querySelector('[ng-version]')"));
   report.calendarHandoff = true;
 

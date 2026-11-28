@@ -5,6 +5,7 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { basename, extname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
+import { prepareTrainingHandoff, visitPlansAndReturn } from './training-handoff.mjs';
 const [browserDir, statsFile, reportFile] = process.argv.slice(2);
 assert.ok(browserDir && statsFile);
 const stats = JSON.parse(await readFile(statsFile, 'utf8'));
@@ -155,7 +156,20 @@ try {
     'utf8',
   );
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: fixture });
-  if (process.argv[5] === 'settings') {
+  if (process.argv[5] === 'management-editors') {
+    const { managementEditorsStartup } = await import('./management-editors-startup.mjs');
+    await managementEditorsStartup({
+      cdp,
+      ev,
+      visible,
+      click,
+      textClick,
+      wait,
+      origin,
+      angular,
+      report,
+    });
+  } else if (process.argv[5] === 'settings') {
     const { settingsStartup } = await import('./settings-startup.mjs');
     await settingsStartup({ cdp, ev, visible, click, textClick, wait, origin, angular, report });
   } else if (process.argv[5] === 'fitness') {
@@ -168,6 +182,7 @@ try {
     const { managementStartup } = await import('./management-startup.mjs');
     await managementStartup({ cdp, ev, visible, click, wait, origin, angular, report });
   } else {
+    await prepareTrainingHandoff(cdp);
     for (const route of ['/', '/tabs', '/tabs/dashboard']) {
       await cdp('Page.navigate', { url: origin + route });
       await wait(
@@ -209,6 +224,11 @@ try {
     assert.equal(after.draft, 'Món riêng được sửa');
     assert.equal(after.insight, before.insight);
     report.sameDocumentBack = true;
+    report.firstAngularNavigation = await visitPlansAndReturn(
+      { click, ev, visible, wait },
+      '[data-rust-retained=dashboard] #photo-name-0',
+    );
+    assert.equal((await snapshot()).draft, before.draft);
     await click('[data-testid=tab-calendar]');
     await wait(
       () => visible('app-leptos-calendar .calendar-swipe-area'),
@@ -216,7 +236,7 @@ try {
     );
     await click('[data-testid=tab-dashboard]');
     await wait(
-      () => visible('[data-rust-startup=dashboard] #photo-name-0'),
+      () => visible('[data-rust-retained=dashboard] #photo-name-0'),
       'draft survives a round trip through Calendar',
     );
     await textClick('.photo-card__actions ion-button', 'Lưu vào nhật ký');
@@ -235,7 +255,7 @@ try {
     report.cachedCalendarAfterPhoto = true;
     await click('[data-testid=tab-dashboard]');
     await wait(
-      () => visible('[data-rust-startup=dashboard] .dashboard-hero'),
+      () => visible('[data-rust-retained=dashboard] .dashboard-hero'),
       'return after saved photo',
     );
     await click('button.add-today-meal');
@@ -248,9 +268,11 @@ try {
     await textClick('.msp-chip', 'Trưa');
     await textClick('button,ion-button', 'Tạo món mới');
     await wait(() => visible('#dish-field-name'), 'Calendar creates a new dish editor');
-    const firstAngularNavigation = await ev('history.state.navigationId');
-    assert.ok((await snapshot()).angular && firstAngularNavigation >= 2, 'Ionic receives the source before pushing the editor');
-    report.firstAngularNavigation = firstAngularNavigation;
+    assert.ok((await snapshot()).angular);
+    await wait(
+      () => visible('[data-standalone-recipe] #dish-field-name'),
+      'Ionic opens the same Rust editor',
+    );
     await ev(
       "const f=document.querySelector('#dish-field-name');f.value='Tên chưa lưu';f.dispatchEvent(new Event('input',{bubbles:true}));",
     );

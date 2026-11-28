@@ -24,7 +24,7 @@ import { ProfileStore } from '../../../../core/stores/profile.store';
 import { frame, profile } from '../settings.fixture';
 import { settingsRoutes } from '../settings.routes';
 import { RETAINED_SETTINGS_AUTHORITY } from './retained-ports';
-import managementRoutes from '../../../management/leptos/management.routes';
+import { managementRoutes } from '../../../management/leptos/management.routes';
 import { IngredientStore } from '../../../../core/stores/ingredient.store';
 import { DishRepository } from '../../../../core/repositories/dish.repository';
 import { UserProfileRepository } from '../../../../core/repositories/user-profile.repository';
@@ -145,7 +145,7 @@ async function app(
       provideLocationMocks(),
       provideRouter([
         { path: 'settings', children: settingsRoutes(enabled) },
-        { path: 'tabs/management', children: managementRoutes },
+        { path: 'tabs/management', children: managementRoutes(false) },
         { path: 'origin', component: TestOrigin },
         { path: 'account', component: TestOrigin },
       ]),

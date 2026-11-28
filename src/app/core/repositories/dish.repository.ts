@@ -2,11 +2,12 @@ import { inject, Injectable } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { RecipeData, recipeLinks, type RecipeQuery } from '../account/recipe-data';
 import { v4 as uuidv4 } from 'uuid';
-import type { DishIngredientModel, DishListItem, DishModel } from '../models/management.model';
+import type { DishIngredientModel, DishListItem } from '../models/management.model';
 import type { DishSource, DishType, MealTag } from '../models/management.types';
 import { Database } from '../services/database/database';
+import { dishesUsingIngredientRows } from './ingredient-editor-rows';
 import { dishRows, listReferences, removeListRow } from './management-list-rows';
-import { DISH_PER_SERVING } from './dish-per-serving.sql';
+import { recipeRow, recipeByName, writeRecipeRow } from './recipe-editor-rows';
 import {
   DishIngredientRepository,
   type CreateDishIngredientInput,
@@ -56,12 +57,7 @@ export class DishRepository {
     if (!trimmed) {
       return null;
     }
-    return this.read({ op: 'findDishByName', name: trimmed }, () =>
-      this.db.getOne<DishListItem>(
-        `SELECT * FROM ${DISH_PER_SERVING} WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1`,
-        [trimmed],
-      ),
-    );
+    return this.read({ op: 'findDishByName', name: trimmed }, () => recipeByName(this.db, trimmed));
   }
 
   async getById(id: string): Promise<DishWithIngredients | null> {
@@ -69,19 +65,7 @@ export class DishRepository {
   }
 
   private async getLocal(id: string): Promise<DishWithIngredients | null> {
-    const dish = await this.db.getOne<DishListItem>(
-      `SELECT * FROM ${DISH_PER_SERVING} WHERE id = ?`,
-      [id],
-    );
-    if (!dish) {
-      return null;
-    }
-
-    const ingredients = await this.dishIngredientRepository.listByDish(id);
-    return {
-      ...dish,
-      ingredients,
-    };
+    return recipeRow(this.db, id, () => this.dishIngredientRepository.listByDish(id));
   }
 
   async insert(
@@ -95,25 +79,14 @@ export class DishRepository {
 
     const guard = this.native?.guard();
     const insert = (): Promise<void> =>
-      this.db.withTransaction(async () => {
-        await this.db.execute(
-          `INSERT INTO dish (
-          id, name, description, type, source, servings, image_url, meal_tag
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            dishId,
-            data.name,
-            data.description,
-            data.type,
-            data.source,
-            data.servings,
-            data.image_url,
-            data.meal_tag ?? null,
-          ],
-        );
-
-        await this.dishIngredientRepository.bulkInsert(dishId, ingredients);
-      });
+      writeRecipeRow(
+        this.db,
+        false,
+        dishId,
+        data,
+        () => this.dishIngredientRepository.bulkInsert(dishId, ingredients),
+        () => this.dishIngredientRepository.deleteByDish(dishId),
+      );
 
     if (this.native)
       await this.native.write(
@@ -153,33 +126,14 @@ export class DishRepository {
     data: CreateDishInput,
     ingredients: CreateDishIngredientInput[],
   ): Promise<void> {
-    const existing = await this.db.getOne<DishModel>('SELECT * FROM dish WHERE id = ?', [id]);
-    if (!existing) {
-      throw new Error(`Dish '${id}' not found.`);
-    }
-
-    const nextSource: DishSource = existing.source === 'db' ? 'custom' : existing.source;
-
-    await this.db.withTransaction(async () => {
-      await this.db.execute(
-        `UPDATE dish
-         SET name = ?, description = ?, type = ?, source = ?, servings = ?, image_url = ?, meal_tag = ?, updated_at = datetime('now')
-         WHERE id = ?`,
-        [
-          data.name,
-          data.description,
-          data.type,
-          nextSource,
-          data.servings,
-          data.image_url,
-          data.meal_tag ?? null,
-          id,
-        ],
-      );
-
-      await this.dishIngredientRepository.deleteByDish(id);
-      await this.dishIngredientRepository.bulkInsert(id, ingredients);
-    });
+    await writeRecipeRow(
+      this.db,
+      true,
+      id,
+      data,
+      () => this.dishIngredientRepository.bulkInsert(id, ingredients),
+      () => this.dishIngredientRepository.deleteByDish(id),
+    );
   }
 
   async delete(id: string): Promise<void> {
@@ -196,14 +150,7 @@ export class DishRepository {
    */
   async findDishesUsingIngredient(ingredientId: string): Promise<DishListItem[]> {
     return this.read({ op: 'dishesUsingIngredient', id: ingredientId }, () =>
-      this.db.query<DishListItem>(
-        `SELECT DISTINCT d.*
-       FROM ${DISH_PER_SERVING} d
-       INNER JOIN dish_ingredient di ON di.dish_id = d.id
-       WHERE di.ingredient_id = ?
-       ORDER BY d.name COLLATE NOCASE ASC`,
-        [ingredientId],
-      ),
+      dishesUsingIngredientRows(this.db, ingredientId),
     );
   }
 

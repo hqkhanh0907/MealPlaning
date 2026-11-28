@@ -1,0 +1,24 @@
+@use 'sass:meta';
+
+:is(
+  app-leptos-dish-edit[data-standalone-recipe],
+  app-leptos-ingredient-edit[data-standalone-ingredient]
+) {
+  app-confirm-dialog {
+    @include meta.load-css('../../../../shared/components/confirm-dialog/confirm-dialog');
+
+    .dialog[tabindex='-1']:focus {
+      outline: none;
+    }
+  }
+  app-ai-offline-banner {
+    @include meta.load-css('../../../../shared/components/ai-offline-banner/ai-offline-banner');
+  }
+}
+.management-editor-sheet:is(
+  [data-sheet='category'],
+  [data-sheet='ingredients'],
+  [data-sheet='tag']
+) {
+  @include meta.load-css('../../../../shared/components/bottom-sheet-picker/bottom-sheet-picker');
+}

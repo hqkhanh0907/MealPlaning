@@ -55,7 +55,7 @@ fn search(db: &Connection, query: &str) -> rusqlite::Result<Vec<Value>> {
     Ok(matches)
 }
 
-fn exact(db: &Connection, name: &str) -> rusqlite::Result<Option<Value>> {
+pub(crate) fn exact(db: &Connection, name: &str) -> rusqlite::Result<Option<Value>> {
     let term = normalize(name);
     if term.is_empty() {
         return Ok(None);

@@ -7,6 +7,10 @@ import { standaloneManagementEnabled } from './app/features/management/leptos/st
 import { standaloneFitnessEnabled } from './app/features/fitness/leptos/standalone/enabled';
 import { standaloneSettingsEnabled } from './app/features/settings/leptos/standalone/enabled';
 import { settingsRoute } from './app/features/settings/leptos/standalone/route';
+import {
+  managementEditorRoute,
+  standaloneManagementEditorsEnabled,
+} from './app/features/management/leptos/editors/document-route';
 import { standaloneDashboardEnabled } from './app/features/dashboard/leptos/enabled';
 import type { DashboardEntrance } from './app/features/dashboard/leptos/document';
 import type { StandaloneModule } from './app/features/dashboard/leptos/standalone-types';
@@ -70,7 +74,9 @@ async function launch(): Promise<void> {
               (location.pathname.replace(/\/$/, '') === '/tabs/management' &&
                 !standaloneManagementEnabled) ||
               (location.pathname.startsWith('/training/') && !standaloneFitnessEnabled) ||
-              (settingsRoute(location.pathname) !== null && !standaloneSettingsEnabled)
+              (settingsRoute(location.pathname) !== null && !standaloneSettingsEnabled) ||
+              (location.pathname.replace(/\/$/, '').startsWith('/tabs/management/') &&
+                (!standaloneManagementEditorsEnabled || !managementEditorRoute(location.href)))
             )
               return;
             return import('./app/features/dashboard/leptos/entry').then((m) =>

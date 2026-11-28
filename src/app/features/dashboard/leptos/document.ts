@@ -14,6 +14,9 @@ import type { FitnessModule, FitnessRoute } from '../../fitness/leptos/standalon
 import type { openSettingsPanel } from '../../settings/leptos/standalone/panel';
 import { SettingsLayer } from '../../settings/leptos/standalone/document-layer';
 import { settingsRoute } from '../../settings/leptos/standalone/route';
+import { managementEditorRoute } from '../../management/leptos/editors/document-route';
+import type { ManagementEditorLayer } from '../../management/leptos/editors/document-route-layer';
+import { EditorHistory } from './editor-history';
 import {
   takeCalendarEntry,
   openCalendarEntry,
@@ -59,6 +62,7 @@ export async function openDashboardDocument(
   createManagement?: typeof createManagementPanel,
   createFitness?: (...args: Parameters<typeof openFitnessPanel>) => Promise<FitnessPanel>,
   createSettings?: typeof openSettingsPanel,
+  EditorLayer?: typeof ManagementEditorLayer,
 ): Promise<{ visible(): void; free(): void }> {
   const actor: DashboardActor = { id: input.ownerId, generation: input.generation };
   const binding = JSON.stringify([actor.id, actor.generation]);
@@ -90,7 +94,9 @@ export async function openDashboardDocument(
         return null;
     }
   }
-  let activeTab: DocumentTab = localTab(location.pathname) ?? 'dashboard';
+  let activeTab: DocumentTab =
+    localTab(location.pathname) ??
+    (EditorLayer && managementEditorRoute(location.href) ? 'management' : 'dashboard');
   const activePath = (): string => (activeTab === 'fitness' ? fitnessRoute : '/tabs/' + activeTab);
   let profile = input.profile,
     connected = true;
@@ -100,6 +106,29 @@ export async function openDashboardDocument(
   let missingSummary = false,
     firstVisibility = true;
   let back: Promise<{ remove(): Promise<void> } | null> | undefined;
+  const editorHistory = new EditorHistory();
+  let editorKey = false;
+  const editors: ManagementEditorLayer | undefined = EditorLayer
+    ? new EditorLayer(
+        {
+          ownerId: actor.id,
+          generation: actor.generation,
+          isCurrent: () => live && dashboardDocument.resident?.binding === binding,
+          expire: () => reset(),
+          identity,
+        },
+        {
+          navigateApproved: (url, replace) => route(url, null, false, replace, true),
+          backApproved: () =>
+            editorHistory.back(() => route('/tabs/management', null, false, true, true)),
+          changed: () => {
+            calendar?.refresh();
+            notifyCalendar?.(binding);
+            if (management) void management.invalidate().catch(() => undefined);
+          },
+        },
+      )
+    : undefined;
   const settings: SettingsLayer | undefined = createSettings
     ? new SettingsLayer(
         () =>
@@ -149,6 +178,7 @@ export async function openDashboardDocument(
     releaseStandalone();
     runtime?.dispose();
     settings?.free();
+    editors?.free();
     state.detach();
     frame?.free();
     frame = undefined;
@@ -165,7 +195,7 @@ export async function openDashboardDocument(
   const reset = (): void => {
     if (!live) return;
     for (const el of document.querySelectorAll(
-      '[data-rust-startup=dashboard],[data-rust-startup=calendar],[data-rust-startup=management],[data-rust-startup=fitness],[data-rust-startup=settings]',
+      '[data-rust-startup=dashboard],[data-rust-startup=calendar],[data-rust-startup=management],[data-rust-startup=fitness],[data-rust-startup=settings],[data-rust-management-editor]',
     ))
       el.setAttribute('hidden', '');
     queueMicrotask(() => {
@@ -179,6 +209,7 @@ export async function openDashboardDocument(
     entry: CalendarEntry | null,
     alreadyMoved = false,
     replace = false,
+    editorApproved = false,
   ): Promise<boolean> => {
     const version = ++navigationVersion;
     if (!(await current())) {
@@ -189,6 +220,42 @@ export async function openDashboardDocument(
     const path = target.split(/[?#]/, 1)[0].replace(/\/$/, '');
     const kind = settingsRoute(path);
     const wasSettings = !!settings?.activeUrl;
+    const wasEditor = !!editors?.activeUrl;
+    const isEditor = !!editors && !!managementEditorRoute(target);
+    if (standalone && editors && wasEditor && target !== editors.activeUrl && !editorApproved) {
+      const approved = alreadyMoved && editorHistory.consumeApproval(target);
+      if (!approved) {
+        const replay = alreadyMoved ? await editorHistory.holdTraversal(target) : null;
+        if ((alreadyMoved && !replay) || version !== navigationVersion) return false;
+        if (!(await editors.guard(target))) return false;
+        if (!live || version !== navigationVersion || !(await current())) return false;
+        if (replay) {
+          replay();
+          return true;
+        }
+      }
+    }
+    if (standalone && editors && wasEditor && !isEditor) {
+      editors.close();
+      editorHistory.clear();
+    }
+    if (standalone && frame && editors && isEditor) {
+      if (wasSettings) settings?.close();
+      try {
+        return await showEditor(
+          target,
+          alreadyMoved ? 'pop' : replace ? 'replace' : 'push',
+          version,
+        );
+      } catch {
+        if (!(await current())) {
+          reset();
+          return false;
+        }
+        if (version !== navigationVersion) return false;
+        document.documentElement.dataset['managementEditorFallback'] = 'initialization';
+      }
+    }
     if (standalone && frame && settings && kind) {
       try {
         return await settings.show(
@@ -239,6 +306,7 @@ export async function openDashboardDocument(
     if (standalone && (createCalendar || createManagement || createFitness) && tab) {
       if (
         !wasSettings &&
+        !wasEditor &&
         tab === activeTab &&
         !entry &&
         (tab !== 'fitness' || workout === fitnessRoute)
@@ -299,6 +367,8 @@ export async function openDashboardDocument(
         // Ionic needs the source page in its outlet before Android Back can pop the destination.
         standalone = false;
         settings?.close();
+        editors?.close();
+        editorHistory.clear();
         state.detach();
         calendar?.detach();
         management?.detach();
@@ -501,8 +571,37 @@ export async function openDashboardDocument(
     }
     return fitness ?? loadingFitness;
   };
+  async function showEditor(
+    target: string,
+    action: 'push' | 'replace' | 'initial' | 'pop',
+    version: number,
+  ): Promise<boolean> {
+    if (!editors || !frame) return false;
+    const app = frame.app;
+    const url = new URL(target, location.origin);
+    const path = url.pathname + url.search + url.hash;
+    const { rawGroq } = await import('../../../core/services/ai/groq-platform');
+    const status = await rawGroq
+      .status({ ownerId: actor.id, generation: actor.generation })
+      .catch(() => ({ configured: false }));
+    if (!live || !standalone || version !== navigationVersion || !(await current())) return false;
+    editorKey = status.configured;
+    return editors.show(
+      app,
+      path,
+      { target: profile.target_calories, online: connected, configured: editorKey },
+      () => live && standalone && version === navigationVersion,
+      () => editorHistory.record(path, action),
+    );
+  }
   function workoutHardware(event: Event): void {
     if (!live || !standalone || transferring) return;
+    if (editors?.activeUrl) {
+      (
+        event as CustomEvent<{ register(priority: number, handler: () => void): void }>
+      ).detail.register(99, () => editors.back());
+      return;
+    }
     if (settings?.activeUrl) {
       (
         event as CustomEvent<{ register(priority: number, handler: () => void): void }>
@@ -528,7 +627,15 @@ export async function openDashboardDocument(
     );
     frame.select(activeTab);
     const kind = settingsRoute(location.pathname);
-    if (kind && settings) {
+    if (editors && managementEditorRoute(location.href)) {
+      if (
+        !(await showEditor(location.href, 'initial', navigationVersion)) &&
+        live &&
+        standalone &&
+        !navigationVersion
+      )
+        throw Error('Management editor could not open.');
+    } else if (kind && settings) {
       const shown = await settings.show(
         frame.app,
         location.pathname + location.search + location.hash,
@@ -554,10 +661,11 @@ export async function openDashboardDocument(
       state.attach(frame.page);
       mountedDashboard = frame.page;
     }
-    if (createFitness || settings) document.addEventListener('ionBackButton', workoutHardware);
+    if (createFitness || settings || editors)
+      document.addEventListener('ionBackButton', workoutHardware);
     back = App.addListener('backButton', ({ canGoBack }) => {
       if (!live || !standalone || transferring) return;
-      if (settings?.activeUrl) return;
+      if (settings?.activeUrl || editors?.activeUrl) return;
       if (activeTab === 'calendar' && calendar?.back()) return;
       if (activeTab === 'management' && management?.hasOverlay() && management.back()) return;
       // Capacitor also dispatches a document event. Ionic handles it once, with overlays first.
@@ -649,6 +757,7 @@ export async function openDashboardDocument(
     profile: (p) => {
       if (live) {
         profile = p;
+        editors?.target(p.target_calories);
         settings?.profile(p);
         state.profile(JSON.stringify(p));
         calendar?.profile(p);
@@ -658,6 +767,7 @@ export async function openDashboardDocument(
     online: (v) => {
       if (live) {
         connected = v;
+        editors?.availability(v, editorKey);
         state.online(v);
         calendar?.online(v);
         fitness?.online(v);
@@ -668,7 +778,8 @@ export async function openDashboardDocument(
     },
     changed: () => {
       if (live && standalone) {
-        if (activeTab === 'calendar') calendar?.refresh();
+        if (editors?.activeUrl) void editors.refresh().catch(() => undefined);
+        else if (activeTab === 'calendar') calendar?.refresh();
         else if (activeTab === 'management') void management?.invalidate().catch(() => undefined);
         else if (activeTab === 'fitness') fitness?.refresh();
         else void state.visible().catch(() => undefined);
@@ -679,13 +790,16 @@ export async function openDashboardDocument(
   try {
     runtime = await prepare(input, events);
     if (!(await current())) throw Error('Tài khoản đã thay đổi.');
-    const initialRoute =
-      settings && settingsRoute(location.pathname) ? location.pathname : activePath();
+    const isPushed =
+      (settings && settingsRoute(location.pathname)) ||
+      (editors && managementEditorRoute(location.href));
+    const initialRoute = isPushed ? location.pathname : activePath();
     if (location.pathname !== initialRoute)
       history.replaceState(history.state, '', initialRoute + location.search + location.hash);
     await mountCold();
     runtime?.start();
-    if (standalone && activeTab === 'dashboard' && !settings?.activeUrl) await state.visible();
+    if (standalone && activeTab === 'dashboard' && !settings?.activeUrl && !editors?.activeUrl)
+      await state.visible();
     if (standalone && runtime && missingSummary) {
       runtime.handoff();
       runtime = undefined;
@@ -705,15 +819,16 @@ export async function openDashboardDocument(
         firstVisibility = false;
         return;
       }
+      const pushed = editors?.activeUrl ?? settings?.activeUrl;
       if (
-        settings?.activeUrl
-          ? location.pathname + location.search + location.hash !== settings.activeUrl
+        pushed
+          ? location.pathname + location.search + location.hash !== pushed
           : location.pathname !== activePath()
       ) {
         void route(location.pathname + location.search + location.hash, null, true);
         return;
       }
-      if (settings?.activeUrl) return;
+      if (pushed) return;
       if (activeTab === 'calendar') calendar?.refresh();
       else if (activeTab === 'management') void management?.invalidate().catch(() => undefined);
       else if (activeTab === 'fitness') fitness?.refresh();

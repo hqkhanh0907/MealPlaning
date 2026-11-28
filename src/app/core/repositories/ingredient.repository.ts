@@ -5,6 +5,8 @@ import { CatalogRead, type CatalogCommand, type CatalogValue } from '../account/
 import { CatalogWrite, type CatalogMutation } from '../account/catalog-write';
 import type { IngredientModel } from '../models/management.model';
 import { Database } from '../services/database/database';
+import { insertIngredientRow, updateIngredientRow, ingredientRow } from './ingredient-editor-rows';
+import { recentlyUsedIngredients } from './recipe-editor-rows';
 import { ingredientRows, listReferences, removeListRow } from './management-list-rows';
 import { normalize as normalizeForMatch } from '../utils/fuzzy-match';
 
@@ -22,18 +24,6 @@ export type CreateIngredientInput = Omit<IngredientModel, 'id' | 'created_at' | 
 export type UpdateIngredientInput = Partial<CreateIngredientInput>;
 
 type IngredientRow = IngredientModel;
-type IngredientUpdateColumn = Exclude<keyof CreateIngredientInput, 'source'>;
-
-const INGREDIENT_UPDATE_COLUMNS = new Set<string>([
-  'name',
-  'category',
-  'calories',
-  'protein',
-  'carbs',
-  'fat',
-  'fiber',
-]);
-
 @Injectable({ providedIn: 'root' })
 export class IngredientRepository {
   private readonly db = inject(Database);
@@ -64,31 +54,12 @@ export class IngredientRepository {
    */
   async findRecentlyUsed(limit: number): Promise<IngredientListItem[]> {
     return this.read({ op: 'findRecentlyUsed', limit }, () =>
-      this.db.query<IngredientRow>(
-        `SELECT i.*
-       FROM ingredient i
-       INNER JOIN (
-         SELECT di.ingredient_id,
-                MAX(COALESCE(d.updated_at, d.created_at)) AS last_used
-           FROM dish_ingredient di
-           INNER JOIN dish d ON d.id = di.dish_id
-         GROUP BY di.ingredient_id
-       ) recent ON recent.ingredient_id = i.id
-       ORDER BY recent.last_used DESC
-       LIMIT ?`,
-        [limit],
-      ),
+      recentlyUsedIngredients(this.db, limit),
     );
   }
 
   async getById(id: string): Promise<IngredientListItem | null> {
-    return this.read({ op: 'getById', id }, async () => {
-      const ingredient = await this.db.getOne<IngredientRow>(
-        'SELECT * FROM ingredient WHERE id = ?',
-        [id],
-      );
-      return ingredient ?? null;
-    });
+    return this.read({ op: 'getById', id }, () => ingredientRow(this.db, id));
   }
 
   /**
@@ -142,23 +113,7 @@ export class IngredientRepository {
   }
 
   private async insertLocal(id: string, data: CreateIngredientInput): Promise<IngredientListItem> {
-    await this.db.execute(
-      `INSERT INTO ingredient (
-        id, name, category, calories, protein, carbs, fat, fiber, source
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        data.name,
-        data.category,
-        data.calories,
-        data.protein,
-        data.carbs,
-        data.fat,
-        data.fiber,
-        data.source,
-      ],
-    );
-
+    await insertIngredientRow(this.db, id, data);
     return (await this.getById(id)) as IngredientListItem;
   }
 
@@ -172,31 +127,7 @@ export class IngredientRepository {
       throw new Error(`Ingredient '${id}' not found.`);
     }
 
-    const fields: [IngredientUpdateColumn | 'source', unknown][] = [];
-    for (const [key, value] of Object.entries(data)) {
-      if (value === undefined) {
-        continue;
-      }
-      if (key === 'source') {
-        continue;
-      }
-      if (!INGREDIENT_UPDATE_COLUMNS.has(key)) {
-        throw new Error(`IngredientRepository: update field '${key}' is not allowed.`);
-      }
-      fields.push([key as IngredientUpdateColumn, value]);
-    }
-    fields.push(['source', 'manual']);
-
-    if (fields.length === 0) {
-      return;
-    }
-
-    const setClause = fields.map(([key]) => `${key} = ?`).join(', ');
-    const values = fields.map(([, value]) => value);
-    await this.db.execute(
-      `UPDATE ingredient SET ${setClause}, updated_at = datetime('now') WHERE id = ?`,
-      [...values, id],
-    );
+    await updateIngredientRow(this.db, id, data);
   }
 
   async delete(id: string): Promise<void> {

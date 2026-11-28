@@ -11,7 +11,7 @@ Ngày 28/11/2026. Khanh đã chọn Capacitor + Leptos cho Android. Mốc Git l�
 | Máy chủ | API, phiên, trang quản trị và SQLite chạy trong `healthmate-server`. Hai bộ test kiểm tài khoản mới và đồng bộ hai máy. | Nghiệm thu dùng database mới. |
 | Đăng nhập và thiết lập | Leptos mở màn Đăng nhập, tạo hồ sơ và mở Tổng quan cho tài khoản đã có hồ sơ. | Android bàn giao cho Angular khi người dùng đi sang các màn còn dùng host cũ. |
 | Tổng quan và Lịch ăn | Leptos mở trực tiếp cả hai tab. Rust điều khiển lịch ngày, tuần, ghi bữa, hoàn tác và sao chép. | TypeScript nối SQLite, Capacitor và hộp thoại Ionic. |
-| Quản lý | Leptos mở danh mục, lọc, tìm kiếm và điều khiển các hộp thoại xóa. Rust đọc và ghi nguyên liệu, công thức và liên kết. | Trình sửa món và nguyên liệu vẫn mở qua Angular. |
+| Quản lý | Leptos mở danh mục, lọc, tìm kiếm và điều khiển các hộp thoại xóa. Rust đọc và ghi nguyên liệu, công thức và liên kết. | Trình sửa món và nguyên liệu dùng Rust. TypeScript nối WebView, SQLite và bộ chọn Ionic. |
 | Tập luyện và Cài đặt | Leptos mở Hôm nay, Buổi tập, Cài đặt và bốn trình sửa hồ sơ. Rust điều phối lưu, đồng bộ và nhắc lịch. | Giáo án, thư viện và lịch sử còn dùng host Angular. |
 | SQLite và đồng bộ | Rust khởi tạo SQLite của từng tài khoản. Khi xác nhận đến trễ, Rust hợp nhất các thay đổi trong giao dịch của Android. | Worker Java vẫn gửi yêu cầu và ghi trạng thái đồng bộ. |
 | Lịch nhắc | Rust tính lịch và Capacitor giao cho Android. Sau reboot và mở khóa, hệ điều hành đã phát nhắc bữa tối và nhắc tuần trước khi mở ứng dụng. | Android giữ lịch, quyền và việc phát thông báo. |
@@ -138,6 +138,18 @@ Cây APK `f876a802` có 350 tệp theo cùng bộ lọc. Bảng này bổ sung 1
 | `src/app/features/settings/leptos/standalone/device-port.ts`, `src/app/features/settings/leptos/standalone/home.ts` | Nối đồng bộ, thiết bị, lời nhắc, khóa Groq và đăng xuất vào bộ điều khiển Rust. |
 | `src/app/features/settings/leptos/standalone/home-panel.ts`, `src/app/features/settings/leptos/standalone/editor-panel.ts` | Gắn giao diện Leptos vào WebView, công bố kết quả lưu và hủy lượt hiển thị cũ. |
 | `src/app/features/settings/leptos/standalone/retained-ports.ts`, `src/app/features/settings/leptos/standalone/retained.ts` | Khi Ionic đang điều hướng, nối cùng giao diện Rust với phiên và store của tài liệu đó. |
+
+## Trình sửa món và nguyên liệu
+
+Cây nguồn `215535ba` có 366 tệp TypeScript theo cùng bộ lọc. Lát này thêm 16 tệp. [Kế hoạch và phép đối chiếu](2026-11-29-rust-management-editors.md)
+
+| Tệp TypeScript | Vai trò |
+|---|---|
+| `src/app/core/repositories/ingredient-editor-rows.ts`, `src/app/core/repositories/recipe-editor-rows.ts` | Đọc và ghi các hàng nguyên liệu, món và định lượng từ cùng kết nối SQLite. |
+| `src/app/features/dashboard/leptos/editor-history.ts`, `src/app/features/management/leptos/editors/document-route-layer.ts`, `src/app/features/management/leptos/editors/document-route.ts`, `src/app/features/management/leptos/editors/navigation.ts` | Giữ URL nguồn và chờ xác nhận khi người dùng rời bản nháp. |
+| `src/app/features/management/leptos/editors/editor-database.ts`, `src/app/features/management/leptos/editors/ingredient-data.ts`, `src/app/features/management/leptos/editors/recipe-data.ts`, `src/app/features/management/leptos/editors/retained-changes.ts` | Nối lệnh Rust với tài khoản hiện tại và báo thay đổi sau khi SQLite ghi thành công. |
+| `src/app/features/management/leptos/editors/editor-host.ts`, `src/app/features/management/leptos/editors/editor-surface.ts`, `src/app/features/management/leptos/editors/entry.ts`, `src/app/features/management/leptos/editors/retained.page.ts` | Gắn biểu mẫu vào WebView khi mở trực tiếp hoặc khi Ionic đưa người dùng trở về. |
+| `src/app/features/management/leptos/editors/ingredient.ts`, `src/app/features/management/leptos/editors/recipe.ts` | Chuyển sự kiện biểu mẫu và phản hồi từ gợi ý món hoặc nguyên liệu tới Rust. |
 
 ## Phạm vi kiểm kê ban đầu
 

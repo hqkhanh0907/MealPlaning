@@ -1,0 +1,22 @@
+@use 'sass:meta';
+@use '../dish.page';
+@use './editor-overlays';
+
+app-leptos-dish-edit[data-standalone-recipe] {
+  [data-editor-nutrition],
+  [data-editor-items] {
+    display: contents;
+  }
+
+  .dish-name-input {
+    min-height: 1.5em;
+  }
+}
+
+ion-modal.management-editor-recipe-ai {
+  --height: 95%;
+}
+
+.management-editor-sheet[data-sheet='recipeAi'] {
+  @include meta.load-css('../../../../shared/components/dish-autofill-sheet/dish-autofill-sheet');
+}

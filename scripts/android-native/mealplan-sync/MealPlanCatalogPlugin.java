@@ -13,7 +13,7 @@ public final class MealPlanCatalogPlugin extends AccountDatabaseBridge {
         if (op == null) return false;
         return switch (op) {
             case "insertIngredient", "updateIngredient", "deleteIngredient",
-                 "insertRecipe", "updateRecipe", "deleteRecipe",
+                 "insertRecipe", "updateRecipe", "deleteRecipe", "applyRecipeIngredients",
                  "listDishes", "searchDishes", "findDishByName", "getRecipe",
                  "dishesUsingIngredient", "countPlannedDishReferences" -> true;
             default -> false;

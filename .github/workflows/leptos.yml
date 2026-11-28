@@ -48,6 +48,10 @@ jobs:
       - run: npm run test:leptos
       - name: Compare manual account sync with the original Android client
         run: node crates/healthmate-leptos/tests/account-sync.oracle.cjs target/leptos-web
+      - name: Verify editor history and ingredient write retries
+        run: |
+          node --experimental-strip-types --test crates/healthmate-leptos/tests/editor-browser-history.test.mjs \
+            crates/healthmate-leptos/tests/management-editors-startup-{navigation,layer,cache,ingredient-replay}.mjs
       - name: Compare Android text and photo requests with the original client
         run: node src/app/core/services/ai/groq-request.oracle.cjs target/leptos-web
       - name: Compare daily meal proposals and logged meals with the previous service
@@ -71,6 +75,7 @@ jobs:
           node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/management-startup.json" management
           node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/fitness-startup.json" fitness
           node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/settings-startup.json" settings
+          node crates/healthmate-leptos/tests/dashboard-startup.mjs "$RUNNER_TEMP/healthmate-startup/browser" "$RUNNER_TEMP/healthmate-startup/stats.json" "$RUNNER_TEMP/management-editors-startup.json" management-editors
       - name: Verify account-scoped native reads
         run: |
           cargo fmt --manifest-path crates/healthmate-capacitor/Cargo.toml --check
