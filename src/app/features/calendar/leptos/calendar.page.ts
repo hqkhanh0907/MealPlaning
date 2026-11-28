@@ -171,8 +171,8 @@ export default class LeptosCalendarPage extends CalendarPage {
     });
   }
   override ionViewWillEnter(): void {
-    this.requested = this.store.pendingMealNavigation();
     super.ionViewWillEnter();
+    this.requested = this.pendingMealFocus();
   }
   override ionViewDidEnter(): void {
     super.ionViewDidEnter();
@@ -187,7 +187,11 @@ export default class LeptosCalendarPage extends CalendarPage {
   private queueFocus(): void {
     const target = this.requested;
     if (!this.visible || !target) return;
-    if (this.store.currentDate() !== target.date || this.store.currentView() !== 'day') {
+    if (
+      !this.focusSessionCurrent() ||
+      this.store.currentDate() !== target.date ||
+      this.store.currentView() !== 'day'
+    ) {
       this.requested = null;
       return;
     }
@@ -197,6 +201,7 @@ export default class LeptosCalendarPage extends CalendarPage {
       this.frame = undefined;
       if (
         this.visible &&
+        this.focusSessionCurrent() &&
         this.requested === target &&
         this.store.currentDate() === target.date &&
         this.store.currentView() === 'day' &&

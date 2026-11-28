@@ -25,6 +25,9 @@ import {
   type Gesture,
 } from '@ionic/angular/standalone';
 import { Router } from '@angular/router';
+import { Capacitor } from '@capacitor/core';
+import { AccountSession } from '../../core/account/account-session';
+import { takeCalendarEntry, type CalendarEntry } from '../../core/account/calendar-navigation';
 import { addIcons } from 'ionicons';
 import {
   calendarOutline,
@@ -130,6 +133,8 @@ interface PendingDishAction extends ContextMenuState {
 })
 export default class CalendarPage implements AfterViewInit {
   private readonly router = inject(Router);
+  private readonly navigationAccount =
+    Capacitor.getPlatform() === 'android' ? inject(AccountSession) : null;
   private readonly alertCtrl = inject(AlertController);
   private readonly toastCtrl = inject(ToastController);
   private readonly gestureCtrl = inject(GestureController);
@@ -148,7 +153,8 @@ export default class CalendarPage implements AfterViewInit {
   private gesture: Gesture | undefined;
   private lastToast: HTMLIonToastElement | undefined;
   private readonly swipeTarget = viewChild<ElementRef<HTMLElement>>('swipeArea');
-  private readonly pendingMealFocus = signal<PendingMealTarget | null>(null);
+  protected readonly pendingMealFocus = signal<PendingMealTarget | null>(null);
+  private focusBinding: string | null = null;
   private readonly viewEntered = signal(false);
 
   readonly headerLabel = computed<string>(() =>
@@ -283,15 +289,30 @@ export default class CalendarPage implements AfterViewInit {
   }
 
   ionViewWillEnter(): void {
-    const pendingMeal = this.store.pendingMealNavigation();
-    this.pendingMealFocus.set(pendingMeal);
-    this.store.pendingMealNavigation.set(null);
-    const date = pendingMeal?.date ?? this.store.addMealForDate();
-    if (!date) return;
-    this.store.addMealForDate.set(null);
-    this.store.setDate(date);
+    this.focusBinding = this.navigationAccount?.dataBinding() ?? null;
+    const entry = this.takeDashboardEntry();
+    this.pendingMealFocus.set(entry?.kind === 'focus' ? entry.target : null);
+    if (!entry) return;
+    this.store.setDate(entry.kind === 'focus' ? entry.target.date : entry.date);
     this.store.setView('day');
-    this.choosingNewMeal.set(pendingMeal === null);
+    this.choosingNewMeal.set(entry.kind === 'add');
+  }
+
+  protected focusSessionCurrent(): boolean {
+    return !this.navigationAccount || this.focusBinding === this.navigationAccount.dataBinding();
+  }
+
+  private takeDashboardEntry(): CalendarEntry | null {
+    const entry = this.navigationAccount
+      ? takeCalendarEntry(this.navigationAccount.dataBinding(), window.history.state)
+      : undefined;
+    const target = this.store.pendingMealNavigation();
+    const date = this.store.addMealForDate();
+    this.store.pendingMealNavigation.set(null);
+    this.store.addMealForDate.set(null);
+    if (entry !== undefined) return entry;
+    if (target) return { kind: 'focus', target };
+    return date ? { kind: 'add', date } : null;
   }
 
   ionViewDidEnter(): void {
@@ -306,7 +327,11 @@ export default class CalendarPage implements AfterViewInit {
   private revealPendingMeal(): void {
     const target = this.pendingMealFocus();
     if (!target || !this.viewEntered()) return;
-    if (this.store.currentDate() !== target.date || this.store.currentView() !== 'day') {
+    if (
+      !this.focusSessionCurrent() ||
+      this.store.currentDate() !== target.date ||
+      this.store.currentView() !== 'day'
+    ) {
       this.pendingMealFocus.set(null);
       return;
     }

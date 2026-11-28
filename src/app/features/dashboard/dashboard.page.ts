@@ -25,6 +25,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
 import { AccountSession } from '../../core/account/account-session';
+import { openCalendarEntry, type CalendarEntry } from '../../core/account/calendar-navigation';
 import { addIcons } from 'ionicons';
 import {
   calendarOutline,
@@ -144,6 +145,11 @@ export default class DashboardPage {
   }
 
   protected async navigateToPendingMeal(target: PendingMealTarget): Promise<void> {
+    const navigating = this.openBoundCalendar({ kind: 'focus', target });
+    if (navigating) {
+      await navigating;
+      return;
+    }
     this.calendar.pendingMealNavigation.set(target);
     let reachedCalendar = false;
     try {
@@ -238,6 +244,8 @@ export default class DashboardPage {
   }
 
   private async openMealPicker(date: string): Promise<boolean> {
+    const navigating = this.openBoundCalendar({ kind: 'add', date });
+    if (navigating) return navigating;
     this.calendar.addMealForDate.set(date);
     let opened = false;
     try {
@@ -249,6 +257,20 @@ export default class DashboardPage {
         this.calendar.addMealForDate.set(null);
       }
     }
+  }
+
+  private openBoundCalendar(entry: CalendarEntry): Promise<boolean> | undefined {
+    const account = this.photoAccount;
+    if (!account) return undefined;
+    const binding = account.dataBinding();
+    return openCalendarEntry(
+      binding,
+      entry,
+      async (state) =>
+        (await this.router.navigate(['/tabs/calendar'], { state })) &&
+        this.router.url === '/tabs/calendar' &&
+        account.dataBinding() === binding,
+    );
   }
 
   protected focusResult(result: 'insight' | 'photo'): void {
