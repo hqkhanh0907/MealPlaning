@@ -59,7 +59,12 @@ export class PlannedDishRepository {
     });
   }
 
-  restoreDeletedDish(snapshot: DeletedDishSnapshot): Promise<PlannedDish> {
+  async restoreDeletedDish(snapshot: DeletedDishSnapshot): Promise<PlannedDish> {
+    await this.writeLog({ op: 'restorePlannedDish', snapshot }, () => this.restoreLocal(snapshot));
+    return snapshot;
+  }
+
+  private restoreLocal(snapshot: DeletedDishSnapshot): Promise<PlannedDish> {
     return this.db.withTransaction(async () => {
       await this.db.execute(
         `UPDATE planned_dish SET sort_order = sort_order + 1
@@ -318,6 +323,12 @@ export class PlannedDishRepository {
    * naturally consistent.
    */
   async delete(plannedDishId: string): Promise<DeletedDishSnapshot | null> {
+    return this.writeLog({ op: 'deletePlannedDish', id: plannedDishId }, () =>
+      this.deleteLocal(plannedDishId),
+    );
+  }
+
+  private async deleteLocal(plannedDishId: string): Promise<DeletedDishSnapshot | null> {
     return this.db.withTransaction(async () => {
       const snapshot = await this.db.getOne<DeletedDishSnapshot>(
         'SELECT * FROM planned_dish WHERE id = ?',
@@ -352,6 +363,12 @@ export class PlannedDishRepository {
    * slot to land at the bottom (drag/drop reorder lives in Story 3.5+).
    */
   async moveToSlot(plannedDishId: string, newSlotId: string): Promise<void> {
+    await this.writeLog({ op: 'movePlannedDish', id: plannedDishId, slotId: newSlotId }, () =>
+      this.moveLocal(plannedDishId, newSlotId),
+    );
+  }
+
+  private async moveLocal(plannedDishId: string, newSlotId: string): Promise<void> {
     await this.db.withTransaction(async () => {
       const sortOrder = await this.nextSortOrder(newSlotId);
       await this.db.execute(

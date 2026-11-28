@@ -2,7 +2,7 @@ use crate::{Error, Result, meals, query::rows, write};
 use healthmate_domain::dates::week_dates;
 use rusqlite::{Connection, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -24,37 +24,10 @@ pub(crate) fn append(db: &Connection, slot: &str, dish: &str, servings: f64) -> 
 
 pub fn delete(db: &mut Connection, id: &str) -> Result<Option<Value>> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let Some(mut saved) = rows(&tx, "SELECT * FROM planned_dish WHERE id=?1", [id])?.pop() else {
-        return Ok(None);
-    };
-    let start = saved["sort_order"]
-        .as_i64()
-        .ok_or(rusqlite::Error::InvalidQuery)?;
-    let records = rows(
-        &tx,
-        "SELECT id,sort_order FROM planned_dish WHERE meal_slot_id=?1 AND sort_order>=?2
-        ORDER BY sort_order,created_at,rowid",
-        params![saved["meal_slot_id"].as_str(), start],
-    )?;
-    let mut next = start;
-    for row in records {
-        let order = row["sort_order"]
-            .as_i64()
-            .ok_or(rusqlite::Error::InvalidQuery)?;
-        let actual = order.max(next);
-        if row["id"] == id {
-            saved["sort_order"] = json!(actual);
-        } else if actual != order {
-            tx.execute(
-                "UPDATE planned_dish SET sort_order=?1 WHERE id=?2",
-                params![actual, row["id"].as_str()],
-            )?;
-        }
-        next = actual + 1;
-    }
-    tx.execute("DELETE FROM planned_dish WHERE id=?1", [id])?;
+    let saved =
+        crate::meal_edit::delete_ordered(&tx, id, Value::as_i64, |order| order + 1, || Ok(()))?;
     tx.commit()?;
-    Ok(Some(saved))
+    Ok(saved)
 }
 
 pub fn restore_deleted(db: &mut Connection, record: &Value) -> Result<()> {

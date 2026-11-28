@@ -11,7 +11,8 @@ public final class MealPlanMealsPlugin extends AccountDatabaseBridge {
 
     @Override protected boolean accepts(String op) {
         return "markCompleted".equals(op) || "unmarkCompleted".equals(op) || "editServings".equals(op)
-            || "getOrCreateDay".equals(op) || "addToSlot".equals(op) || "addToDayMeal".equals(op);
+            || "getOrCreateDay".equals(op) || "addToSlot".equals(op) || "addToDayMeal".equals(op)
+            || "deletePlannedDish".equals(op) || "restorePlannedDish".equals(op) || "movePlannedDish".equals(op);
     }
 
     @Override protected String execute(String directory, String owner, String database, String command, Runnable beforeWrite) throws IOException {
