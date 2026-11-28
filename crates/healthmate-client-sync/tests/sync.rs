@@ -290,6 +290,60 @@ fn changes_during_acknowledgement_are_rebased_before_the_next_upload() {
 }
 
 #[test]
+fn lost_ack_replays_original_operation_then_rebases_local_and_remote_row_edits() {
+    let t = Test::new();
+    let db = t.open();
+    weight(&db, "an", "2026-01-01", 60.);
+    weight(&db, "other", "2026-01-02", 70.);
+    let sent = Arc::new(Mutex::new(String::new()));
+    let seen = Arc::clone(&sent);
+    t.net.step(WORK, move |_, body| {
+        *seen.lock().unwrap() = body.unwrap().to_owned();
+        Err(Error::Network)
+    });
+    assert_eq!(t.run(Action::Sync).status, "offline");
+    assert_eq!(
+        row_state(&db).3.as_deref(),
+        Some(sent.lock().unwrap().as_str())
+    );
+    db.execute("UPDATE weight_log SET weight_kg=61 WHERE id='an'", [])
+        .unwrap();
+    weight(&db, "late", "2026-01-03", 62.);
+    let operation = parse(Some(&sent.lock().unwrap()))["operationId"].clone();
+    t.net.step(WORK, move |_, body| {
+        assert_eq!(body.unwrap(), sent.lock().unwrap().as_str());
+        Ok(json!({"operationId":parse(body)["operationId"],"revision":8,"merged":true}))
+    });
+    let mut remote = empty();
+    remote["tables"]["weight_log"] = json!([
+        row("other", "2026-01-02", 71.),
+        row("an", "2026-01-01", 60.)
+    ]);
+    t.net.answer(META, json!({"revision":8}));
+    t.net.answer(GET, json!({"revision":8,"snapshot":remote}));
+    t.acknowledge(9, move |request| {
+        assert_ne!(request["operationId"], operation);
+        assert_eq!(request["baseRevision"], 8);
+        let result = request["snapshot"]["tables"]["weight_log"]
+            .as_array()
+            .unwrap();
+        let values: Vec<_> = result
+            .iter()
+            .map(|r| (r["id"].as_str().unwrap(), r["weight_kg"].as_f64().unwrap()))
+            .collect();
+        assert_eq!(values, [("an", 61.), ("late", 62.), ("other", 71.)]);
+    });
+    let done = t.run(Action::Sync);
+    assert_eq!(done.status, "saved");
+    assert!(done.remote_applied);
+    let (revision, change, clean, pending) = row_state(&db);
+    assert_eq!(revision, 9);
+    assert_eq!(change, clean);
+    assert!(pending.is_none());
+    t.net.exhausted();
+}
+
+#[test]
 fn overlapping_edits_while_uploading_leave_the_original_outbox_intact() {
     let t = Test::new();
     let db = t.open();

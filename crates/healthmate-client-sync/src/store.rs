@@ -1,18 +1,16 @@
 use crate::{Error, Result};
 use healthmate_protocol::{SCHEMA_VERSION, js_stringify, normalize};
-use indexmap::IndexSet;
 use rusqlite::{
     Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior, params,
     params_from_iter,
     types::{Value as SqlValue, ValueRef},
 };
 use serde_json::{Map, Value, json};
-use std::{collections::HashMap, path::Path, sync::OnceLock, time::Duration};
+use std::{path::Path, sync::OnceLock, time::Duration};
 use uuid::Uuid;
 
 struct Table {
     name: String,
-    key: String,
     cols: Vec<String>,
     select: String,
     insert: String,
@@ -42,7 +40,6 @@ fn schema() -> &'static [Table] {
                 let placeholders = vec!["?"; cols.len()].join(",");
                 Table {
                     name: name.clone(),
-                    key: key.into(),
                     select: format!("SELECT {csv} FROM \"{name}\" ORDER BY \"{key}\""),
                     insert: format!("INSERT INTO \"{name}\"({csv}) VALUES({placeholders})"),
                     cols,
@@ -162,73 +159,18 @@ fn replace(tx: &Transaction, remote: &Value) -> Result<()> {
     Ok(())
 }
 
-fn index<'a>(s: &'a Value, t: &Table) -> Result<HashMap<&'a str, &'a Value>> {
-    s["tables"][&t.name]
-        .as_array()
-        .ok_or(Error::InvalidData)?
-        .iter()
-        .map(|r| {
-            r[&t.key]
-                .as_str()
-                .map(|id| (id, r))
-                .ok_or(Error::InvalidData)
-        })
-        .collect::<Result<_>>()
-}
-
-fn row_same(t: &Table, left: Option<&&Value>, right: Option<&&Value>) -> bool {
-    let (Some(a), Some(b)) = (left, right) else {
-        return left.is_none() && right.is_none();
-    };
-    t.cols.iter().all(|c| {
-        if c == "total_volume" && matches!(t.name.as_str(), "workout_session" | "workout_exercise")
-        {
-            return true;
-        }
-        let x = &a[c];
-        let y = &b[c];
-        if x.is_number() && y.is_number() {
-            x.as_f64() == y.as_f64()
-        } else {
-            x == y
-        }
-    })
-}
-
 fn rebase(base: &Value, local: &Value, remote: &Value) -> Result<Value> {
+    use healthmate_protocol::acknowledge::{AckError, AckSchema};
     let base = normalize(base, false)?;
     let local = normalize(local, false)?;
     let remote = normalize(remote, false)?;
-    let mut tables = Map::new();
-    for t in schema() {
-        let b = index(&base, t)?;
-        let l = index(&local, t)?;
-        let r = index(&remote, t)?;
-        let keys: IndexSet<_> = [&remote, &local, &base]
-            .into_iter()
-            .flat_map(|s| s["tables"][&t.name].as_array().into_iter().flatten())
-            .filter_map(|row| row[&t.key].as_str())
-            .collect();
-        let mut rows = Vec::new();
-        for id in keys {
-            let (before, here, there) = (b.get(id), l.get(id), r.get(id));
-            let chosen = if row_same(t, before, here) {
-                there
-            } else if row_same(t, before, there) || row_same(t, here, there) {
-                here
-            } else {
-                return Err(Error::WorkspaceConflict);
-            };
-            if let Some(row) = chosen {
-                rows.push((*row).clone());
-            }
-        }
-        tables.insert(t.name.clone(), Value::Array(rows));
-    }
-    Ok(normalize(
-        &json!({"schemaVersion":SCHEMA_VERSION,"tables":tables}),
-        false,
-    )?)
+    let merged = AckSchema::bundled()
+        .select_rows(&base, &local, &remote)
+        .map_err(|error| match error {
+            AckError::Conflict => Error::WorkspaceConflict,
+            AckError::Invalid(_) => Error::InvalidData,
+        })?;
+    Ok(normalize(&merged, false)?)
 }
 
 pub(crate) struct Store(Connection);

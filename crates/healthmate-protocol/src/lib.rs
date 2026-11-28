@@ -1,3 +1,4 @@
+pub mod acknowledge;
 mod coaching;
 mod merge;
 mod normalize;

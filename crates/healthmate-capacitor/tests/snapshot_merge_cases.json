@@ -1,0 +1,296 @@
+[
+  {
+    "name": "server order then local order with replacement in the first key position",
+    "base": {
+      "weight_log": [
+        { "id": "edit", "weight_kg": 60 },
+        { "id": "del-local" },
+        { "id": "del-remote" },
+        { "id": "both" }
+      ]
+    },
+    "local": {
+      "weight_log": [
+        { "id": "edit", "weight_kg": 61 },
+        { "id": "del-remote" },
+        { "id": "local-z" },
+        { "id": "local-a" },
+        { "id": "local-z", "notes": "last" }
+      ]
+    },
+    "server": {
+      "weight_log": [
+        { "id": "remote-z" },
+        { "id": "remote-a" },
+        { "id": "edit", "weight_kg": 60 },
+        { "id": "del-local" },
+        { "id": "remote-z", "notes": "last" }
+      ]
+    },
+    "expected": {
+      "weight_log": [
+        { "id": "remote-z", "notes": "last" },
+        { "id": "remote-a" },
+        { "id": "edit", "weight_kg": 61 },
+        { "id": "local-z", "notes": "last" },
+        { "id": "local-a" }
+      ]
+    }
+  },
+  {
+    "name": "same insertion chooses local; unchanged local chooses server including unknown fields",
+    "base": {
+      "weight_log": [
+        { "id": "before", "notes": null, "weight_kg": 1.0, "extra": "original" },
+        { "id": "large", "weight_kg": 9007199254740992 }
+      ]
+    },
+    "local": {
+      "weight_log": [
+        { "id": "same", "weight_kg": 1, "localOnly": null },
+        { "id": "before", "weight_kg": 1, "extra": "local" },
+        { "id": "large", "weight_kg": 9007199254740993 }
+      ]
+    },
+    "server": {
+      "weight_log": [
+        { "id": "before", "notes": "remote", "weight_kg": 1, "extra": "server" },
+        { "id": "same", "weight_kg": 1.0, "remoteOnly": true },
+        { "id": "large", "weight_kg": 19 }
+      ]
+    },
+    "expected": {
+      "weight_log": [
+        { "id": "before", "notes": "remote", "weight_kg": 1, "extra": "server" },
+        { "id": "same", "weight_kg": 1, "localOnly": null },
+        { "id": "large", "weight_kg": 19 }
+      ]
+    }
+  },
+  {
+    "name": "two columns edited on the same ordinary row conflict",
+    "base": { "weight_log": [{ "id": "w", "notes": "old", "weight_kg": 65 }] },
+    "local": { "weight_log": [{ "id": "w", "notes": "local", "weight_kg": 65 }] },
+    "server": { "weight_log": [{ "id": "w", "notes": "old", "weight_kg": 66 }] },
+    "failure": "conflict"
+  },
+  {
+    "name": "local deletion conflicts with remote edit",
+    "base": { "weight_log": [{ "id": "w", "weight_kg": 64 }] },
+    "local": {},
+    "server": { "weight_log": [{ "id": "w", "weight_kg": 65 }] },
+    "failure": "conflict"
+  },
+  {
+    "name": "remote deletion conflicts with local edit",
+    "base": { "weight_log": [{ "id": "w", "weight_kg": 64 }] },
+    "local": { "weight_log": [{ "id": "w", "weight_kg": 65 }] },
+    "server": {},
+    "failure": "conflict"
+  },
+  {
+    "name": "different independent insertions of the same key conflict",
+    "base": {},
+    "local": { "workout_preference": [{ "key": "fixture", "value": "B" }] },
+    "server": { "workout_preference": [{ "key": "fixture", "value": "C" }] },
+    "failure": "conflict"
+  },
+  {
+    "name": "client ack does not field-merge incompatible edits to a set",
+    "base": {
+      "workout_set": [
+        {
+          "id": "t",
+          "workout_exercise_id": "e",
+          "status": "logged",
+          "legacy_unit_unknown": 0,
+          "weight_kg": 30,
+          "reps": 5
+        }
+      ]
+    },
+    "local": {
+      "workout_set": [
+        {
+          "id": "t",
+          "workout_exercise_id": "e",
+          "status": "logged",
+          "legacy_unit_unknown": 0,
+          "weight_kg": 35,
+          "reps": 5
+        }
+      ]
+    },
+    "server": {
+      "workout_set": [
+        {
+          "id": "t",
+          "workout_exercise_id": "e",
+          "status": "logged",
+          "legacy_unit_unknown": 0,
+          "weight_kg": 30,
+          "reps": 6
+        }
+      ]
+    },
+    "failure": "conflict"
+  },
+  {
+    "name": "derive workout totals without normalizing the raw incoming records",
+    "base": {
+      "workout_session": [{ "id": "s", "total_volume": 17 }],
+      "workout_exercise": [{ "id": "e", "workout_session_id": "s", "total_volume": 7 }]
+    },
+    "local": {
+      "workout_session": [{ "id": "s", "total_volume": 1, "localExtra": "drop" }],
+      "workout_exercise": [{ "id": "e", "workout_session_id": "s", "total_volume": 2 }]
+    },
+    "server": {
+      "workout_session": [
+        { "id": "s", "training_day_name": "remote", "outOfSchema": "drop", "total_volume": 999 },
+        { "id": "empty" }
+      ],
+      "workout_exercise": [
+        { "id": "e", "workout_session_id": "s", "outOfSchema": "drop", "total_volume": 998 },
+        { "id": "other", "workout_session_id": "s" }
+      ],
+      "workout_set": [
+        {
+          "id": "one",
+          "workout_exercise_id": "e",
+          "weight_kg": 12.5,
+          "reps": 6,
+          "status": "logged",
+          "legacy_unit_unknown": 0,
+          "unknown": "keep"
+        },
+        {
+          "id": "two",
+          "workout_exercise_id": "other",
+          "weight_kg": "2.5",
+          "reps": "4",
+          "status": "logged",
+          "legacy_unit_unknown": "0"
+        },
+        { "id": "short", "status": "skipped" },
+        { "id": "timer", "status": "logged", "duration_seconds": 45 },
+        { "id": "legacy", "status": "logged", "duration_seconds": null, "legacy_unit_unknown": 1 }
+      ]
+    },
+    "expected": {
+      "workout_session": [
+        { "id": "s", "training_day_name": "remote", "total_volume": 85 },
+        { "id": "empty", "total_volume": 0 }
+      ],
+      "workout_exercise": [
+        { "id": "e", "workout_session_id": "s", "total_volume": 75 },
+        { "id": "other", "workout_session_id": "s", "total_volume": 10 }
+      ],
+      "workout_set": [
+        {
+          "id": "one",
+          "workout_exercise_id": "e",
+          "weight_kg": 12.5,
+          "reps": 6,
+          "status": "logged",
+          "legacy_unit_unknown": 0,
+          "unknown": "keep"
+        },
+        {
+          "id": "two",
+          "workout_exercise_id": "other",
+          "weight_kg": "2.5",
+          "reps": "4",
+          "status": "logged",
+          "legacy_unit_unknown": "0"
+        },
+        { "id": "short", "status": "skipped" },
+        { "id": "timer", "status": "logged", "duration_seconds": 45 },
+        { "id": "legacy", "status": "logged", "duration_seconds": null, "legacy_unit_unknown": 1 }
+      ]
+    }
+  },
+  {
+    "name": "version 12 omits workout preference on either side",
+    "versions": [12, 12, 13],
+    "omit": [["workout_preference"], ["workout_preference"], []],
+    "base": {},
+    "local": {},
+    "server": { "workout_preference": [{ "key": "not-normalized", "value": "opaque" }] },
+    "expected": { "workout_preference": [{ "key": "not-normalized", "value": "opaque" }] }
+  },
+  {
+    "name": "other missing tables remain invalid",
+    "versions": [12, 13, 13],
+    "omit": [["weight_log"], [], []],
+    "base": {},
+    "local": {},
+    "server": {},
+    "failure": "invalid"
+  },
+  {
+    "name": "missing preference outside v12 is invalid",
+    "versions": [13, 13, 13],
+    "omit": [[], [], ["workout_preference"]],
+    "base": {},
+    "local": {},
+    "server": {},
+    "failure": "invalid"
+  },
+  {
+    "name": "malformed rows do not become conflicts",
+    "base": {},
+    "local": { "weight_log": [{ "notes": "missing key" }] },
+    "server": {},
+    "failure": "invalid"
+  },
+  {
+    "name": "invalid weight during a counted set fails and leaves inputs untouched",
+    "base": {},
+    "local": {},
+    "server": {
+      "workout_session": [{ "id": "s" }],
+      "workout_exercise": [{ "id": "e", "workout_session_id": "s" }],
+      "workout_set": [
+        {
+          "id": "bad",
+          "workout_exercise_id": "e",
+          "weight_kg": "not a number",
+          "reps": 3,
+          "status": "logged",
+          "legacy_unit_unknown": 0
+        }
+      ]
+    },
+    "failure": "invalid"
+  },
+  {
+    "name": "replayed operation with later offline local changes and a disjoint remote edit",
+    "base": {
+      "weight_log": [
+        { "id": "queued", "weight_kg": 60 },
+        { "id": "other", "weight_kg": 70 }
+      ]
+    },
+    "local": {
+      "weight_log": [
+        { "id": "queued", "weight_kg": 61 },
+        { "id": "other", "weight_kg": 70 },
+        { "id": "after-send", "weight_kg": 62 }
+      ]
+    },
+    "server": {
+      "weight_log": [
+        { "id": "other", "weight_kg": 71 },
+        { "id": "queued", "weight_kg": 60 }
+      ]
+    },
+    "expected": {
+      "weight_log": [
+        { "id": "other", "weight_kg": 71 },
+        { "id": "queued", "weight_kg": 61 },
+        { "id": "after-send", "weight_kg": 62 }
+      ]
+    }
+  }
+]

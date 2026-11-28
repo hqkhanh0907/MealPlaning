@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -12,10 +13,55 @@ final class SnapshotMerge {
     private static final String WORKOUT_SESSION = "workout_session";
     private static final String WORKOUT_EXERCISE = "workout_exercise";
     private static final String TOTAL_VOLUME = "total_volume";
+    private static final Map<WorkspaceSchema, String> DESCRIPTORS = new WeakHashMap<>();
 
     private SnapshotMerge() {}
 
     static JSONObject merge(WorkspaceSchema schema, JSONObject base, JSONObject local, JSONObject server) throws Exception {
+        if (!Native.AVAILABLE) return mergeLegacy(schema, base, local, server);
+        try {
+            return mergeThroughNative(schema, base, local, server);
+        } catch (UnsatisfiedLinkError missingSymbol) {
+            return mergeLegacy(schema, base, local, server);
+        }
+    }
+
+    static JSONObject mergeThroughNative(WorkspaceSchema schema, JSONObject base, JSONObject local, JSONObject server) throws Exception {
+        if (!Native.AVAILABLE) throw new UnsatisfiedLinkError("Native snapshot merge unavailable");
+        String result = mergeNative(descriptor(schema), base.toString(), local.toString(), server.toString());
+        if (result == null) throw new Conflict();
+        return new JSONObject(result);
+    }
+
+    private static native String mergeNative(String schema, String base, String local, String server);
+
+    static synchronized String descriptor(WorkspaceSchema schema) throws Exception {
+        String cached = DESCRIPTORS.get(schema);
+        if (cached != null) return cached;
+        JSONArray tables = new JSONArray();
+        for (WorkspaceSchema.Table table : schema.tables) {
+            tables.put(new JSONObject().put("name", table.name()).put("key", table.key())
+                .put("columns", new JSONArray(table.columns())));
+        }
+        String result = new JSONObject().put("version", schema.version).put("tables", tables).toString();
+        DESCRIPTORS.put(schema, result);
+        return result;
+    }
+
+    private static final class Native {
+        static final boolean AVAILABLE = load();
+        private static boolean load() {
+            try {
+                System.loadLibrary("sqlcipher");
+                System.loadLibrary("healthmate_capacitor");
+                return true;
+            } catch (UnsatisfiedLinkError missingLibrary) {
+                return false;
+            }
+        }
+    }
+
+    static JSONObject mergeLegacy(WorkspaceSchema schema, JSONObject base, JSONObject local, JSONObject server) throws Exception {
         JSONObject tables = new JSONObject();
         for (WorkspaceSchema.Table table : schema.tables) {
             Map<String, JSONObject> before = rows(base, table);

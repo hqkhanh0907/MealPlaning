@@ -15,6 +15,7 @@ mod database_jni;
 #[cfg(target_os = "android")]
 mod groq;
 pub mod profile_data;
+pub mod snapshot_merge;
 pub mod workout_data;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

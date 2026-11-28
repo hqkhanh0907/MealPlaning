@@ -9,6 +9,7 @@ publish = false
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
+healthmate-protocol = { path = "../healthmate-protocol" }
 healthmate-store = { path = "../healthmate-store" }
 healthmate-domain = { path = "../healthmate-domain" }
 serde_json = "1"
