@@ -17,10 +17,11 @@ jobs:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target/leptos
       GROQ_REQUEST_ORACLE_REVISION: fe699b2b76dc4dbd12279a5a9511d62036990543
       MEAL_EDIT_ORACLE_REVISION: 367cef8800547c8dac2afb72836760f81fa7c329
+      RECIPE_ORACLE_REVISION: 023cbad4e323a5c1b8a6cb624b52f34427f11e22
     steps:
       - uses: actions/checkout@v4
       - name: Fetch the original Angular implementations used for comparison
-        run: git fetch --no-tags --depth=1 origin "$GROQ_REQUEST_ORACLE_REVISION" "$MEAL_EDIT_ORACLE_REVISION"
+        run: git fetch --no-tags --depth=1 origin "$GROQ_REQUEST_ORACLE_REVISION" "$MEAL_EDIT_ORACLE_REVISION" "$RECIPE_ORACLE_REVISION"
       - uses: actions/setup-node@v4
         with:
           node-version: 22

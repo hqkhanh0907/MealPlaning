@@ -13,6 +13,7 @@ pub mod meals;
 
 pub mod profile;
 mod query;
+pub mod recipes;
 mod schema;
 pub mod workspace_outbox;
 mod write;

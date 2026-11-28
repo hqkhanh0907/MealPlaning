@@ -10,7 +10,14 @@ public final class MealPlanCatalogPlugin extends AccountDatabaseBridge {
     @Override protected String scope() { return "catalog"; }
 
     @Override protected boolean accepts(String op) {
-        return "insertIngredient".equals(op) || "updateIngredient".equals(op) || "deleteIngredient".equals(op);
+        if (op == null) return false;
+        return switch (op) {
+            case "insertIngredient", "updateIngredient", "deleteIngredient",
+                 "insertRecipe", "updateRecipe", "deleteRecipe",
+                 "listDishes", "searchDishes", "findDishByName", "getRecipe",
+                 "dishesUsingIngredient", "countPlannedDishReferences" -> true;
+            default -> false;
+        };
     }
 
     @Override protected String execute(String directory, String owner, String database, String command, Runnable beforeWrite) throws IOException {

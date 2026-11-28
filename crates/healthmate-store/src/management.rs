@@ -7,7 +7,7 @@ use uuid::Uuid;
 const INGREDIENT: &[&str] = &[
     "name", "category", "calories", "protein", "carbs", "fat", "fiber", "source",
 ];
-const DISH: &[&str] = &[
+pub(crate) const DISH: &[&str] = &[
     "name",
     "description",
     "type",

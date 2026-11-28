@@ -7,14 +7,16 @@ import type {
 import type { Database } from '../services/database/database';
 import { AccountSession } from './account-session';
 import { writeAccountData, type DataPort } from './bound-data';
+import type { RecipeMutation, RecipeQuery } from './recipe-data';
 
 export type CatalogMutation =
   | { op: 'insertIngredient'; id: string; data: CreateIngredientInput }
   | { op: 'updateIngredient'; id: string; data: UpdateIngredientInput }
   | { op: 'deleteIngredient'; id: string };
 
-const plugin = registerPlugin<DataPort<CatalogMutation>>('MealPlanCatalog');
-export const CATALOG_WRITE_PORT = new InjectionToken<DataPort<CatalogMutation>>('MealPlanCatalog', {
+type CatalogCommand = CatalogMutation | RecipeMutation | RecipeQuery;
+const plugin = registerPlugin<DataPort<CatalogCommand>>('MealPlanCatalog');
+export const CATALOG_WRITE_PORT = new InjectionToken<DataPort<CatalogCommand>>('MealPlanCatalog', {
   providedIn: 'root',
   factory: () => ({
     binding: (request) => plugin.binding(request),
