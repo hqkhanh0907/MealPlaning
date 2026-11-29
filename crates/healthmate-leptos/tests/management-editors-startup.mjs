@@ -271,46 +271,52 @@ export async function managementEditorsStartup({
       ),
     'the retained ingredient loads its stored name',
   );
-  await ev(`(() => {
+  async function enterPage(selector, navigate) {
+    await ev(`(() => {
+      const entered = event => {
+        if (!event.target.matches(${JSON.stringify(selector)})) return;
+        event.target.setAttribute('data-back-test-entered', '');
+        document.removeEventListener('ionViewDidEnter', entered, true);
+      };
+      document.addEventListener('ionViewDidEnter', entered, true);
+      ${navigate}
+    })()`);
+    const page = selector + '[data-back-test-entered]';
+    await wait(() => visible(page), 'Ionic entered ' + selector);
+    return page + ' ';
+  }
+  const settings = await enterPage(
+    'app-retained-settings',
+    `
     history.pushState({}, '', '/settings');
     window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
-  })()`);
+  `,
+  );
   await wait(
-    () => visible('app-retained-settings [data-standalone-settings=home]'),
+    () => visible(settings + '[data-standalone-settings=home]'),
     'Settings above the retained Rust editor',
   );
-  await ev(`(() => {
-    window.editorReturnEntered = false;
-    const entered = event => {
-      const field = document.querySelector(${JSON.stringify(warm + '#ingr-field-name')});
-      if (!field || !event.target.contains(field) || field.closest('[inert],.ion-page-hidden')) return;
-      window.editorReturnEntered = true;
-      document.removeEventListener('ionViewDidEnter', entered, true);
-    };
-    document.addEventListener('ionViewDidEnter', entered, true);
-    history.back();
-  })()`);
+  const returned = await enterPage('app-retained-management-editor', 'history.back()');
   await wait(
     async () =>
       (await url()) === form &&
-      (await ev('window.editorReturnEntered')) &&
-      (await visible(warm + '#ingr-field-name')) &&
-      (await value(warm + '#ingr-field-name')) === savedName,
+      (await visible(returned + '#ingr-field-name')) &&
+      (await value(returned + '#ingr-field-name')) === savedName,
     'Settings returns to the same retained ingredient',
   );
   report.managementEditorSettingsReturn = true;
-  await input(warm + '#ingr-field-name', 'Giữ trong Ionic');
+  await input(returned + '#ingr-field-name', 'Giữ trong Ionic');
   await ev('history.back()');
-  await wait(() => visible(warm + '.dialog-btn-cancel'), 'external Angular router guard');
-  await click(warm + '.dialog-btn-cancel');
+  await wait(() => visible(returned + '.dialog-btn-cancel'), 'external Angular router guard');
+  await click(returned + '.dialog-btn-cancel');
   await wait(
     async () =>
-      (await url()) === form && (await value(warm + '#ingr-field-name')) === 'Giữ trong Ionic',
+      (await url()) === form && (await value(returned + '#ingr-field-name')) === 'Giữ trong Ionic',
     'retained draft and URL after cancellation',
   );
-  await click(warm + 'ion-back-button');
-  await wait(() => visible(warm + '.dialog-btn-danger'), 'second retained exit');
-  await click(warm + '.dialog-btn-danger');
+  await click(returned + 'ion-back-button');
+  await wait(() => visible(returned + '.dialog-btn-danger'), 'second retained exit');
+  await click(returned + '.dialog-btn-danger');
   await wait(
     async () => (await url()) === '/tabs/management' && !(await visible(warm + '#ingr-field-name')),
     'returns once through the retained route',
