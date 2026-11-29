@@ -1,5 +1,7 @@
 use super::{Preparation, PrepareError, adopt, keep_local, prepare};
-use healthmate_store::workspace_outbox::{Adoption, AdoptionSnapshot, OutboxError, SqlValue, Table};
+use healthmate_store::workspace_outbox::{
+    Adoption, AdoptionSnapshot, OutboxError, SqlValue, Table,
+};
 use jni::{
     JNIEnv,
     objects::{JClass, JObject, JString, JValue},
@@ -297,17 +299,26 @@ fn sql_value(
         let flag = env.call_method(field, "booleanValue", "()Z", &[])?.z()?;
         return Ok(SqlValue::Integer(i64::from(flag)));
     }
-    if env.is_instance_of(field, "java/lang/Double")? || env.is_instance_of(field, "java/lang/Float")? {
+    if env.is_instance_of(field, "java/lang/Double")?
+        || env.is_instance_of(field, "java/lang/Float")?
+    {
         let number = env.call_method(field, "doubleValue", "()D", &[])?.d()?;
         return Ok(SqlValue::Real(number));
     }
-    for kind in ["java/lang/Integer", "java/lang/Long", "java/lang/Short", "java/lang/Byte"] {
+    for kind in [
+        "java/lang/Integer",
+        "java/lang/Long",
+        "java/lang/Short",
+        "java/lang/Byte",
+    ] {
         if env.is_instance_of(field, kind)? {
             let number = env.call_method(field, "longValue", "()J", &[])?.j()?;
             return Ok(SqlValue::Integer(number));
         }
     }
-    let text = env.call_method(field, "toString", "()Ljava/lang/String;", &[])?.l()?;
+    let text = env
+        .call_method(field, "toString", "()Ljava/lang/String;", &[])?
+        .l()?;
     let text = JString::from(text);
     Ok(SqlValue::Text(env.get_string(&text)?.into()))
 }
@@ -339,7 +350,10 @@ pub extern "system" fn Java_com_healthmate_ai_sync_WorkspaceStore_adoptNative<'l
                 expected_change,
                 overwrite: overwrite == JNI_TRUE,
             },
-            AndroidSnapshot { env: &mut env, snapshot },
+            AndroidSnapshot {
+                env: &mut env,
+                snapshot,
+            },
         )
     }));
     if let Err(error) = result.unwrap_or(Err(PrepareError::Data)) {
