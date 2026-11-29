@@ -34,6 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DAILY_INSIGHT_ORACLE_REVISION: '1256c720d67d4402f8d7420861d89bde0978282b'
+      FITNESS_PLANS_ORACLE_REVISION: 'a34dd49b47155fed009bf853db052819faef74fb'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,7 +42,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: git fetch --no-tags --depth=1 origin "$DAILY_INSIGHT_ORACLE_REVISION"
+      - run: git fetch --no-tags --depth=1 origin "$DAILY_INSIGHT_ORACLE_REVISION" "$FITNESS_PLANS_ORACLE_REVISION"
       - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt
       - run: cargo fmt --all -- --check
       - run: cargo test --locked --workspace

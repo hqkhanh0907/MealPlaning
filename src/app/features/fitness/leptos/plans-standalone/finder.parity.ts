@@ -31,7 +31,10 @@ const requestId = 'b1946ac9-2b3e-4f04-9466-e985b7c1b90f';
 const laterRequestId = '52d6dd69-2bfb-48d8-8c0f-650c16057255';
 type Schedule = { weekdays: readonly number[]; minutes: number } | null;
 type EventRecord = readonly [string, unknown];
-type Plan = Pick<TrainingPlanSummary, 'id' | 'name' | 'frequency' | 'source' | 'is_active'>;
+type Plan = Pick<
+  TrainingPlanSummary,
+  'id' | 'name' | 'frequency' | 'source' | 'is_active' | 'planned_exercises'
+>;
 
 interface Repositories {
   writes: EventRecord[];
@@ -196,6 +199,7 @@ describe('Finder through the original Angular component and the Rust controller'
       source: 'custom',
       frequency: 2,
       is_active: 0,
+      planned_exercises: 0,
     };
     const preset: Plan = {
       id: presetId,
@@ -203,6 +207,7 @@ describe('Finder through the original Angular component and the Rust controller'
       frequency: 2,
       source: 'preset',
       is_active: 0,
+      planned_exercises: 0,
     };
     const catalogue = (repo: Repositories): Plan[] =>
       (options.saved ? [preset, saved] : [preset]).map((plan) => ({
@@ -243,8 +248,6 @@ describe('Finder through the original Angular component and the Rust controller'
     angular.componentInstance.planApplied.subscribe((visit) =>
       original.flow.push(['applied', visit]),
     );
-    angular.detectChanges();
-    await angular.whenStable();
     angular.detectChanges();
 
     const rustHost = (host = document.createElement('div'));
@@ -338,6 +341,7 @@ describe('Finder through the original Angular component and the Rust controller'
     }));
     rust.attach(rustHost);
     await rust.enter(today);
+    await settle(angular);
     return {
       legacy: angular.nativeElement as HTMLElement,
       rustHost,

@@ -92,6 +92,12 @@ function content(host: ParentNode, selector: string): string {
   return element(host, selector).textContent!.replace(/\s+/g, ' ').trim();
 }
 
+function exerciseAction(host: ParentNode, label: string): HTMLButtonElement | undefined {
+  return [...host.querySelectorAll('ion-button')]
+    .map((button) => button.shadowRoot?.querySelector('button'))
+    .find((button): button is HTMLButtonElement => button?.getAttribute('aria-label') === label);
+}
+
 function input(host: ParentNode, selector: string, value: string, type = 'input'): void {
   const field = element<HTMLInputElement | HTMLSelectElement>(host, selector);
   field.value = value;
@@ -146,6 +152,8 @@ describe('training plan editor Ionic overlays', () => {
           writes.push(command.draft);
           await saving;
           throw Error(issue);
+        case 'fitnessPlanReceipt':
+          return null;
         case 'fitnessPlanSummary':
           return plan;
         case 'fitnessPlanDays':
@@ -217,10 +225,13 @@ describe('training plan editor Ionic overlays', () => {
         'Training day did not move',
       );
       expect(content(next, '.editor-form h2')).toBe(content(editor, '.editor-form h2'));
-      const nextOpener = element(next, '[aria-label="Thay Plank nghiêng"]');
-      element(editor, '[aria-label="Thay Plank nghiêng"]').click();
+      const replaceLabel = 'Thay Plank nghiêng';
+      const nextOpener = () => exerciseAction(next, replaceLabel);
+      const legacyOpener = () => exerciseAction(editor, replaceLabel);
+      await until(() => !!nextOpener() && !!legacyOpener(), 'Replace buttons did not render');
+      legacyOpener()!.click();
       original.detectChanges();
-      nextOpener.click();
+      nextOpener()!.click();
       const legacyPicker = element<HTMLIonModalElement>(
         legacy,
         'app-exercise-picker-sheet ion-modal',
@@ -295,11 +306,10 @@ describe('training plan editor Ionic overlays', () => {
       );
       element(reopened, '[data-exercise-id="side-plank"]').click();
       await until(() => !reopened.isConnected, 'Picker did not dismiss after adding an exercise');
-      element(next, '[aria-label="Bỏ Plank nghiêng"]').click();
-      await until(
-        () => !next.querySelector('[aria-label="Bỏ Plank nghiêng"]'),
-        'Added exercise did not disappear after removal',
-      );
+      const removePlank = () => exerciseAction(next, 'Bỏ Plank nghiêng');
+      await until(() => !!removePlank(), 'Remove button did not render');
+      removePlank()!.click();
+      await until(() => !removePlank(), 'Added exercise did not disappear after removal');
 
       element(next, 'ion-footer ion-button').click();
       element(editor, 'ion-footer ion-button').click();
