@@ -63,10 +63,17 @@ final class WorkspaceStore implements AutoCloseable {
     private static native Pending prepareOutboxNative(String directory, String owner, String database,
         String expectedOperation, long revision, String choices) throws FileNotFoundException;
 
-    private Pending prepareOutbox(String expectedOperation, long revision, String choices) throws Exception {
+    private static native void keepLocalNative(String directory, String owner, String database,
+        long revision, long expectedRevision, long expectedChange) throws FileNotFoundException;
+
+    private static native void adoptNative(String directory, String owner, String database,
+        JSONObject snapshot, long revision, long expectedRevision, long expectedChange, boolean overwrite)
+        throws FileNotFoundException, Incompatible;
+
+    private <T> T nativeOutbox(SessionVault.Checked<T> action) throws Exception {
         try {
             System.loadLibrary("healthmate_capacitor");
-            return prepareOutboxNative(directory, owner, databaseName, expectedOperation, revision, choices);
+            return action.run();
         } catch (FileNotFoundException | UnsatisfiedLinkError unavailable) {
             throw new NotReady();
         } catch (ConcurrentModificationException locked) {
@@ -77,11 +84,12 @@ final class WorkspaceStore implements AutoCloseable {
     }
 
     Pending prepare() throws Exception {
-        return prepareOutbox(null, 0, null);
+        return nativeOutbox(() -> prepareOutboxNative(directory, owner, databaseName, null, 0, null));
     }
 
     void prepareResolution(String operationId, long revision, JSONObject choices) throws Exception {
-        prepareOutbox(operationId, revision, choices.toString());
+        String wire = choices.toString();
+        nativeOutbox(() -> prepareOutboxNative(directory, owner, databaseName, operationId, revision, wire));
     }
 
     void acknowledge(Pending pending, long revision, JSONObject remote) throws Exception {
@@ -103,21 +111,16 @@ final class WorkspaceStore implements AutoCloseable {
     }
 
     void adopt(JSONObject snapshot, long revision, State expected, boolean overwrite) throws Exception {
-        transaction(() -> {
-            State current = state();
-            if (current.change() != expected.change() || current.revision() != expected.revision() ||
-                (!overwrite && current.dirty())) throw new Changed();
-            replace(snapshot);
-            markClean(revision);
+        nativeOutbox(() -> {
+            adoptNative(directory, owner, databaseName, snapshot, revision,
+                expected.revision(), expected.change(), overwrite);
             return null;
         });
     }
 
     void keepLocal(long revision, State expected) throws Exception {
-        transaction(() -> {
-            State current = state();
-            if (current.change() != expected.change() || current.revision() != expected.revision()) throw new Changed();
-            database.execSQL("UPDATE sync_workspace SET revision = ?, pending = NULL, pending_version = NULL WHERE id = 1", new Object[]{revision});
+        nativeOutbox(() -> {
+            keepLocalNative(directory, owner, databaseName, revision, expected.revision(), expected.change());
             return null;
         });
     }

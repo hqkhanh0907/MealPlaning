@@ -1,11 +1,17 @@
 use crate::SCHEMA_VERSION;
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params, types::ValueRef};
+pub use rusqlite::types::Value as SqlValue;
+use rusqlite::{
+    Connection, OptionalExtension, TransactionBehavior, params, params_from_iter,
+    types::ValueRef,
+};
 use serde_json::{Map, Value, json};
 use std::sync::OnceLock;
 use uuid::Uuid;
 #[derive(Debug)]
 pub enum OutboxError {
     NotReady,
+    Changed,
+    Incompatible,
     InvalidData,
     Database(rusqlite::Error),
 }
@@ -95,15 +101,36 @@ pub enum PendingVersion {
     AndroidCursor,
 }
 
+struct StoredState {
+    revision: i64,
+    change: i64,
+    clean: i64,
+    pending: Option<String>,
+    version: Option<i64>,
+}
+
+fn stored_state(db: &Connection) -> Result<StoredState> {
+    db.query_row(
+        "SELECT revision,change_version,clean_version,pending,pending_version FROM sync_workspace WHERE id=1",
+        [],
+        |row| Ok(StoredState {
+            revision: row.get(0)?,
+            change: row.get(1)?,
+            clean: row.get(2)?,
+            pending: row.get(3)?,
+            version: row.get(4)?,
+        }),
+    ).optional()?.ok_or(OutboxError::NotReady)
+}
+
 fn read_state(db: &Connection, missing: PendingVersion) -> Result<State> {
-    let row=db.query_row("SELECT revision,change_version,clean_version,pending,pending_version FROM sync_workspace WHERE id=1",[],
-        |r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,i64>(2)?,r.get::<_,Option<String>>(3)?,r.get::<_,Option<i64>>(4)?))).optional()?.ok_or(OutboxError::NotReady)?;
-    let pending = match row.3 {
+    let row = stored_state(db)?;
+    let pending = match row.pending {
         None => None,
         Some(raw) => Some(Pending {
             request: serde_json::from_str(&raw)?,
             raw,
-            version: match (row.4, missing) {
+            version: match (row.version, missing) {
                 (Some(version), _) => version,
                 (None, PendingVersion::AndroidCursor) => 0,
                 (None, PendingVersion::Required) => return Err(OutboxError::InvalidData),
@@ -111,14 +138,14 @@ fn read_state(db: &Connection, missing: PendingVersion) -> Result<State> {
         }),
     };
     Ok(State {
-        revision: row.0,
-        change: row.1,
-        clean: row.2,
+        revision: row.revision,
+        change: row.change,
+        clean: row.clean,
         pending,
     })
 }
 
-fn ready_state(db: &Connection, missing: PendingVersion) -> Result<State> {
+fn require_schema(db: &Connection) -> Result<()> {
     let version: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
     let has_outbox: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='sync_workspace' AND type='table')",
@@ -128,7 +155,99 @@ fn ready_state(db: &Connection, missing: PendingVersion) -> Result<State> {
     if version != SCHEMA_VERSION || !has_outbox {
         return Err(OutboxError::NotReady);
     }
+    Ok(())
+}
+
+fn ready_state(db: &Connection, missing: PendingVersion) -> Result<State> {
+    require_schema(db)?;
     read_state(db, missing)
+}
+
+pub fn keep_local(
+    db: &mut Connection,
+    revision: i64,
+    expected_revision: i64,
+    expected_change: i64,
+    missing: PendingVersion,
+    validate: impl FnOnce(&str) -> Result<()>,
+) -> Result<()> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if missing == PendingVersion::AndroidCursor {
+        require_schema(&tx)?;
+    }
+    let current = stored_state(&tx)?;
+    if let Some(raw) = current.pending {
+        validate(&raw)?;
+        if missing == PendingVersion::Required && current.version.is_none() {
+            return Err(OutboxError::InvalidData);
+        }
+    }
+    if current.revision != expected_revision || current.change != expected_change {
+        return Err(OutboxError::Changed);
+    }
+    tx.execute(
+        "UPDATE sync_workspace SET revision=?1,pending=NULL,pending_version=NULL WHERE id=1",
+        [revision],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub struct Adoption {
+    pub revision: i64,
+    pub expected_revision: i64,
+    pub expected_change: i64,
+    pub overwrite: bool,
+}
+
+pub trait AdoptionSnapshot {
+    type Tables;
+
+    fn validate_pending(&mut self, raw: &str) -> Result<()>;
+    fn read_tables(&mut self, schema_version: i64) -> Result<Self::Tables>;
+    fn for_each_row(
+        &mut self,
+        tables: &Self::Tables,
+        table: &Table,
+        insert: impl FnMut(Vec<SqlValue>) -> Result<()>,
+    ) -> Result<()>;
+}
+
+pub fn adopt(
+    db: &mut Connection,
+    action: Adoption,
+    mut snapshot: impl AdoptionSnapshot,
+) -> Result<()> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    require_schema(&tx)?;
+    let current = stored_state(&tx)?;
+    if let Some(raw) = &current.pending {
+        snapshot.validate_pending(raw)?;
+    }
+    let dirty = current.change != current.clean || current.pending.is_some();
+    if current.revision != action.expected_revision
+        || current.change != action.expected_change
+        || (!action.overwrite && dirty)
+    {
+        return Err(OutboxError::Changed);
+    }
+    let tables = snapshot.read_tables(SCHEMA_VERSION)?;
+    for table in schema().iter().rev() {
+        tx.execute(&format!("DELETE FROM \"{}\"", table.name), [])?;
+    }
+    for table in schema() {
+        let mut statement = tx.prepare(&table.insert)?;
+        snapshot.for_each_row(&tables, table, |values| {
+            statement.execute(params_from_iter(values))?;
+            Ok(())
+        })?;
+    }
+    tx.execute(
+        "UPDATE sync_workspace SET revision=?1,clean_version=change_version,pending=NULL,pending_version=NULL WHERE id=1",
+        [action.revision],
+    )?;
+    tx.commit()?;
+    Ok(())
 }
 
 pub fn snapshot(db: &Connection) -> Result<Value> {

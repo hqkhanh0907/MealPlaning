@@ -1,0 +1,7 @@
+/build/
+/target/
+/platform/android/.gradle/
+/platform/android/build/
+/platform/android/app/build/
+/platform/android/local.properties
+/day-local.toml

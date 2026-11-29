@@ -1,6 +1,6 @@
 mod edits;
 mod frame;
-mod guide;
+pub(crate) mod guide;
 mod picker;
 mod session;
 mod substitution;

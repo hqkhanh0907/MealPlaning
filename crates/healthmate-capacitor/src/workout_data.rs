@@ -120,6 +120,12 @@ pub fn execute(
     before_write: impl FnOnce() -> healthmate_store::Result<()>,
 ) -> Result<Value, WorkoutError> {
     let op = field(command, "op")?;
+    if op == "fitnessLibraryExercises" {
+        return crate::fitness_library::exercises(directory, owner, database);
+    }
+    if crate::fitness_plans::handles(op) {
+        return crate::fitness_plans::execute(directory, owner, database, command, before_write);
+    }
     if crate::fitness_session_edit::handles(op) {
         return crate::fitness_session_edit::execute(
             directory,

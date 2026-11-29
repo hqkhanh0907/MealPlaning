@@ -15,6 +15,8 @@ pub mod catalog_write;
 mod database_jni;
 pub mod fitness_history;
 pub mod fitness_home;
+pub mod fitness_library;
+pub mod fitness_plans;
 pub mod fitness_session_edit;
 #[cfg(target_os = "android")]
 mod groq;

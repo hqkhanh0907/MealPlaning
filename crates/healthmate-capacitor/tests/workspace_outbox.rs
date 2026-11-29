@@ -106,3 +106,66 @@ fn two_preparers_publish_the_same_frozen_body_and_version() {
     drop(db);
     assert_eq!(upload(root, A, &name(A)).unwrap().unwrap().0, frozen);
 }
+
+#[test]
+fn retaining_the_local_revision_rechecks_sqlite_after_a_concurrent_commit() {
+    use healthmate_capacitor::workspace_outbox::keep_local;
+    use rusqlite::TransactionBehavior;
+    use std::sync::mpsc;
+    let tmp = tempfile::tempdir().unwrap();
+    let directory = tmp.path();
+    let mut db = open_account(directory, A, DatabaseFlavor::Production).unwrap();
+    let other = open_account(directory, B, DatabaseFlavor::Production).unwrap();
+    db.execute("UPDATE sync_workspace SET revision=3,change_version=4,clean_version=2,pending='{}',pending_version=4", []).unwrap();
+    let validate = |raw: &str| {
+        serde_json::from_str::<serde_json::Map<String, Value>>(raw)
+            .map(|_| ())
+            .map_err(OutboxError::from)
+    };
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .unwrap();
+    tx.execute("UPDATE sync_workspace SET change_version=5", [])
+        .unwrap();
+    let (started, wait) = mpsc::channel();
+    std::thread::scope(|scope| {
+        let worker = scope.spawn(move || {
+            started.send(()).unwrap();
+            keep_local(directory, A, &name(A), 8, 3, 4, validate)
+        });
+        wait.recv().unwrap();
+        tx.commit().unwrap();
+        assert_eq!(worker.join().unwrap(), Err(PrepareError::Changed));
+    });
+    assert_eq!(
+        keep_local(directory, A, &name(B), 8, 3, 5, validate),
+        Err(PrepareError::Owner)
+    );
+    let unknown = "ccccccccccccccc";
+    assert_eq!(
+        keep_local(directory, unknown, &name(unknown), 8, 3, 5, validate),
+        Err(PrepareError::NotReady)
+    );
+    assert!(
+        !account_path(directory, unknown, DatabaseFlavor::Production)
+            .unwrap()
+            .exists()
+    );
+    let present: Option<String> = db
+        .query_row("SELECT pending FROM sync_workspace WHERE id=1", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(present.as_deref(), Some("{}"));
+    assert_eq!(
+        other
+            .query_row("SELECT revision FROM sync_workspace WHERE id=1", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap(),
+        0
+    );
+    keep_local(directory, A, &name(A), 8, 3, 5, validate).unwrap();
+    let after = db.query_row("SELECT revision,change_version,clean_version,pending IS NULL,pending_version IS NULL FROM sync_workspace WHERE id=1", [], |r| Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,i64>(2)?,r.get::<_,bool>(3)?,r.get::<_,bool>(4)?))).unwrap();
+    assert_eq!(after, (8, 5, 2, true, true));
+}

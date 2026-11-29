@@ -25,6 +25,10 @@ mod fitness;
 #[cfg(target_arch = "wasm32")]
 mod fitness_history_startup;
 #[cfg(target_arch = "wasm32")]
+mod fitness_library_startup;
+#[cfg(target_arch = "wasm32")]
+mod fitness_plans_startup;
+#[cfg(target_arch = "wasm32")]
 mod fitness_startup;
 #[cfg(target_arch = "wasm32")]
 mod groq_request;

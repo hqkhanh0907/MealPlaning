@@ -11,6 +11,9 @@ use serde_json::Value;
 use std::collections::HashSet;
 use uuid::Uuid;
 
+mod receipts;
+pub use receipts::{apply_plan_request, plan_receipt};
+
 const PLAN:&str="SELECT tp.id,tp.name,tp.type,tp.frequency,tp.is_active,tp.description,tp.source,tp.created_at,tp.updated_at,
     COUNT(DISTINCT CASE WHEN tpd.is_rest_day=0 THEN tpd.id END) AS training_days,COUNT(DISTINCT pe.id) AS planned_exercises
     FROM training_plan tp LEFT JOIN training_plan_day tpd ON tpd.training_plan_id=tp.id LEFT JOIN planned_exercise pe ON pe.training_plan_day_id=tpd.id";
@@ -59,11 +62,15 @@ pub fn finder_schedule(db: &Connection) -> Result<Option<FinderSchedule>> {
     Ok(Some(schedule))
 }
 pub fn save_finder_schedule(db: &Connection, schedule: &FinderSchedule) -> Result<()> {
-    set_pref(
-        db,
-        "fitness_finder_schedule",
-        &serde_json::to_string(schedule)?,
-    )
+    save_finder_schedule_in(db, &serde_json::to_string(schedule)?, || Ok(()))
+}
+pub fn save_finder_schedule_in(
+    db: &Connection,
+    serialized: &str,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    before_write()?;
+    set_pref(db, "fitness_finder_schedule", serialized)
 }
 
 pub fn ensure_preset_plans(db: &mut Connection) -> Result<Vec<Value>> {
@@ -203,7 +210,17 @@ fn select(db: &Connection, id: &str) -> Result<()> {
 }
 pub fn activate_plan(db: &mut Connection, id: &str, expected: ExpectedActive<'_>) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    writable(&tx, expected)?;
+    activate_plan_in(&tx, id, expected, || Ok(()))?;
+    tx.commit()?;
+    Ok(())
+}
+pub fn activate_plan_in(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    expected: ExpectedActive<'_>,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    writable(tx, expected)?;
     let exists: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM training_plan WHERE id=?1)",
         [id],
@@ -212,9 +229,8 @@ pub fn activate_plan(db: &mut Connection, id: &str, expected: ExpectedActive<'_>
     if !exists {
         return Err(invalid("Không tìm thấy giáo án."));
     }
-    select(&tx, id)?;
-    tx.commit()?;
-    Ok(())
+    before_write()?;
+    select(tx, id)
 }
 pub fn activate_plan_type(db: &mut Connection, kind: &str) -> Result<()> {
     let id:String=db.query_row("SELECT id FROM training_plan WHERE type=?1 AND source=CASE WHEN ?1='ai_custom' THEN 'ai' ELSE 'preset' END
@@ -236,6 +252,25 @@ pub fn save_personal_plan(
     expected: ExpectedActive<'_>,
 ) -> Result<String> {
     let name = name.trim();
+    let frequency = validate_personal(name, days)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let id = persist_personal(
+        &tx,
+        Personal {
+            source_id,
+            name,
+            days,
+            frequency,
+            expected,
+            request_id: None,
+        },
+        || Ok(()),
+    )?;
+    tx.commit()?;
+    Ok(id)
+}
+
+fn validate_personal(name: &str, days: &[TrainingDay]) -> Result<usize> {
     if name.is_empty() || name.encode_utf16().count() > 80 {
         return Err(invalid("Nhập tên giáo án từ 1 đến 80 ký tự."));
     }
@@ -265,18 +300,80 @@ pub fn save_personal_plan(
     }) {
         return Err(invalid("Mỗi bài chỉ xuất hiện một lần trong một buổi tập."));
     }
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    writable(&tx, expected)?;
+    Ok(training.len())
+}
+
+struct Personal<'a> {
+    source_id: &'a str,
+    name: &'a str,
+    days: &'a [TrainingDay],
+    frequency: usize,
+    expected: ExpectedActive<'a>,
+    request_id: Option<Uuid>,
+}
+
+pub fn save_personal_plan_in(
+    tx: &rusqlite::Transaction<'_>,
+    source_id: &str,
+    name: &str,
+    days: &[TrainingDay],
+    expected: ExpectedActive<'_>,
+    request_id: Option<Uuid>,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<String> {
+    let name = super::coaching::js_trim(name);
+    let frequency = validate_personal(name, days)?;
+    persist_personal(
+        tx,
+        Personal {
+            source_id,
+            name,
+            days,
+            frequency,
+            expected,
+            request_id,
+        },
+        before_write,
+    )
+}
+
+fn persist_personal(
+    tx: &rusqlite::Transaction<'_>,
+    plan: Personal<'_>,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<String> {
+    let Personal {
+        source_id,
+        name,
+        days,
+        frequency,
+        expected,
+        request_id,
+    } = plan;
+    writable(tx, expected)?;
     let source=tx.query_row("SELECT source,type FROM training_plan WHERE id=?1 AND CASE WHEN ?2 THEN source='preset' ELSE is_active=1 END",
         params![source_id,matches!(expected,ExpectedActive::Exact(_))],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).optional()?
         .ok_or_else(||invalid("Giáo án đã thay đổi. Mở lại giáo án đang dùng để chỉnh sửa."))?;
     let id = if source.0 == "custom" {
         source_id.to_owned()
     } else {
-        Uuid::new_v4().to_string()
+        let id = request_id.unwrap_or_else(Uuid::new_v4).to_string();
+        if request_id.is_some()
+            && tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM training_plan WHERE id=?1)",
+                [&id],
+                |r| r.get::<_, bool>(0),
+            )?
+        {
+            return Err(invalid(
+                "Giáo án đã thay đổi. Mở lại giáo án đang dùng để chỉnh sửa.",
+            ));
+        }
+        id
     };
+    before_write()?;
     tx.execute("INSERT INTO training_plan(id,name,type,frequency,source,updated_at) VALUES(?1,?2,?3,?4,'custom',datetime('now'))
-        ON CONFLICT(id) DO UPDATE SET name=excluded.name,frequency=excluded.frequency,updated_at=excluded.updated_at",params![id,name,source.1,training.len() as i64])?;
+        ON CONFLICT(id) DO UPDATE SET name=excluded.name,frequency=excluded.frequency,updated_at=excluded.updated_at",params![id,name,source.1,frequency as i64])?;
     for (i, day) in days.iter().enumerate() {
         let day_id = tx
             .query_row(
@@ -295,12 +392,11 @@ pub fn save_personal_plan(
         )?;
         if !day.is_rest_day {
             for (j, x) in day.exercises.iter().enumerate() {
-                add_prescription(&tx, &day_id, x, j)?;
+                add_prescription(tx, &day_id, x, j)?;
             }
         }
     }
-    select(&tx, &id)?;
-    tx.commit()?;
+    select(tx, &id)?;
     Ok(id)
 }
 
@@ -314,7 +410,35 @@ pub fn create_ai_plan(
     ensure_seed_exercises(db)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     writable(&tx, expected)?;
-    let mut stmt = tx.prepare("SELECT id FROM exercise")?;
+    let (valid, count) = ai_exercises(&tx, days)?;
+    let id = Uuid::new_v4().to_string();
+    insert_ai(&tx, &id, name, description, days, &valid, count)?;
+    let summary =
+        plan_summary_by_id(&tx, &id)?.ok_or_else(|| invalid("Không đọc được giáo án vừa tạo."))?;
+    tx.commit()?;
+    Ok(summary)
+}
+
+pub fn create_ai_plan_in(
+    tx: &rusqlite::Transaction<'_>,
+    name: &str,
+    description: &str,
+    days: &[TrainingDay],
+    expected: ExpectedActive<'_>,
+    request_id: Option<Uuid>,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<String> {
+    writable(tx, ExpectedActive::Unchecked)?;
+    let (valid, count) = ai_exercises(tx, days)?;
+    writable(tx, expected)?;
+    let id = request_id.unwrap_or_else(Uuid::new_v4).to_string();
+    before_write()?;
+    insert_ai(tx, &id, name, description, days, &valid, count)?;
+    Ok(id)
+}
+
+fn ai_exercises(db: &Connection, days: &[TrainingDay]) -> Result<(HashSet<String>, usize)> {
+    let mut stmt = db.prepare("SELECT id FROM exercise")?;
     let valid = stmt
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<rusqlite::Result<HashSet<_>>>()?;
@@ -328,7 +452,18 @@ pub fn create_ai_plan(
             "Giáo án AI cần ít nhất hai ngày có bài tập hợp lệ.",
         ));
     }
-    let id = Uuid::new_v4().to_string();
+    Ok((valid, count))
+}
+
+fn insert_ai(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    name: &str,
+    description: &str,
+    days: &[TrainingDay],
+    valid: &HashSet<String>,
+    count: usize,
+) -> Result<()> {
     tx.execute(
         "INSERT INTO training_plan(id,name,type,frequency,is_active,description,source,updated_at)
         VALUES(?1,?2,'ai_custom',?3,0,?4,'ai',datetime('now'))",
@@ -345,13 +480,13 @@ pub fn create_ai_plan(
                 .enumerate()
                 .filter(|(_, x)| valid.contains(&x.exercise_id))
             {
-                add_prescription(&tx, &day, x, j)?;
+                add_prescription(tx, &day, x, j)?;
             }
         }
     }
-    select(&tx, &id)?;
-    let summary = one(&tx, &format!("{PLAN} WHERE tp.id=?1 GROUP BY tp.id"), [id])?
-        .ok_or_else(|| invalid("Không đọc được giáo án vừa tạo."))?;
-    tx.commit()?;
-    Ok(summary)
+    select(tx, id)
+}
+
+pub fn plan_summary_by_id(db: &Connection, id: &str) -> Result<Option<Value>> {
+    one(db, &format!("{PLAN} WHERE tp.id=?1 GROUP BY tp.id"), [id])
 }

@@ -56,9 +56,9 @@ const profile = {
   target_fat: 65,
 };
 
-async function until(check: () => boolean, label: string): Promise<void> {
+async function until(check: () => boolean | Promise<boolean>, label: string): Promise<void> {
   const limit = performance.now() + 5000;
-  while (!check()) {
+  while (!(await check())) {
     if (performance.now() >= limit) throw Error('Calendar did not reach ' + label);
     await new Promise<void>((r) => setTimeout(r, 10));
   }
@@ -310,7 +310,10 @@ describe('standalone Calendar overlays against the Angular controls', () => {
   it('keeps the servings alert open on invalid input and errors and writes the fractional retry', async () => {
     await rust.action({ type: 'options', id: meal.id, meal: 'breakfast' });
     await rust.action({ type: 'option', value: 'servings' });
-    await until(() => !!document.querySelector('ion-alert input'), 'servings alert');
+    await until(async () => {
+      const top = await alertController.getTop();
+      return top?.header === 'Sửa khẩu phần' && !!top.querySelector('input');
+    }, 'presented servings alert');
     const alert = (await alertController.getTop())!;
     const input = alert.querySelector<HTMLInputElement>('input')!;
     const save = Array.from(alert.querySelectorAll<HTMLButtonElement>('button')).find((b) =>

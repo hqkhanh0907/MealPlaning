@@ -1,0 +1,535 @@
+{
+  "categories": [
+    "Thịt",
+    "Cá & Hải sản",
+    "Trứng & Sữa",
+    "Rau củ",
+    "Ngũ cốc & Tinh bột",
+    "Đậu & Hạt",
+    "Dầu & Mỡ",
+    "Gia vị",
+    "Nước dùng & Nước chấm",
+    "Trái cây",
+    "Khác"
+  ],
+  "mealLabels": {
+    "breakfast": "Bữa sáng",
+    "lunch": "Bữa trưa",
+    "dinner": "Bữa tối",
+    "snack": "Bữa phụ"
+  },
+  "ingredient_lookup": {
+    "schema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "calories": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 900
+        },
+        "protein": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "carbs": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "fat": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "fiber": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "confidence": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "category",
+        "calories",
+        "protein",
+        "carbs",
+        "fat",
+        "fiber",
+        "confidence"
+      ],
+      "additionalProperties": false
+    },
+    "system": "Bạn là chuyên gia dinh dưỡng người Việt. Trả lời chỉ bằng JSON theo schema yêu cầu, không thêm prose, không markdown.",
+    "template": "Tra cứu thông tin dinh dưỡng canonical cho nguyên liệu \"{{name}}\".\n\nRules về basis:\n- LUÔN trả nutrition theo per 100 gram (cả nguyên liệu rắn lẫn lỏng).\n- Với liquid (sữa, dầu, nước chấm): tự quy đổi về 100g bằng quy ước:\n    * nước ≈ 1 g/ml\n    * sữa ~1.03 g/ml\n    * dầu thực vật ~0.92 g/ml\n  Không trả per 100ml.\n\nRules về category (BẮT BUỘC chọn 1 trong 11 giá trị sau):\n  \"Thịt\", \"Cá & Hải sản\", \"Trứng & Sữa\", \"Rau củ\", \"Ngũ cốc & Tinh bột\", \"Đậu & Hạt\", \"Dầu & Mỡ\", \"Gia vị\", \"Nước dùng & Nước chấm\", \"Trái cây\", \"Khác\"\n  Nếu không khớp, ưu tiên \"Khác\".\n\nRules về số liệu:\n- Phase 1 ưu tiên USDA làm nutrition authority chính.\n- Nguồn phụ tiếng Việt chỉ dùng để hỗ trợ naming/alias.\n- KHÔNG được bịa số — nếu không chắc, trả confidence: \"low\".\n- KHÔNG trả unit/measurement/density/conversion.\n\nRules về confidence:\n- \"high\": data USDA chuẩn, tên rõ ràng, không mơ hồ.\n- \"medium\": có data nhưng tên hơi mơ hồ hoặc cần giả định trạng thái nấu chín.\n- \"low\": tên quá mơ hồ (VD \"thịt\", \"cá\") hoặc không có data tin cậy.\n\nTrả JSON đúng schema:\n{\n  \"name\": string,                  // Chuẩn hóa tên tiếng Việt\n  \"category\": string,              // 1 trong 11 giá trị enum\n  \"calories\": number,              // kcal per 100g\n  \"protein\": number,               // g per 100g\n  \"carbs\": number,                 // g per 100g\n  \"fat\": number,                   // g per 100g\n  \"fiber\": number,                 // g per 100g\n  \"confidence\": \"high\" | \"medium\" | \"low\"\n}"
+  },
+  "dish_autofill": {
+    "schema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "ingredients": {
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "gram_weight": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 10000
+              },
+              "category": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "calories_per_100g": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 900
+              },
+              "protein_per_100g": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "carbs_per_100g": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "fat_per_100g": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "fiber_per_100g": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "confidence": {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "gram_weight",
+              "category",
+              "calories_per_100g",
+              "protein_per_100g",
+              "carbs_per_100g",
+              "fat_per_100g",
+              "fiber_per_100g",
+              "confidence"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "ingredients"
+      ],
+      "additionalProperties": false
+    },
+    "system": "Bạn là chuyên gia ẩm thực + dinh dưỡng người Việt. Trả lời chỉ bằng JSON theo schema yêu cầu, không thêm prose, không markdown.",
+    "template": "Phân tích món \"{{name}}\" và liệt kê các nguyên liệu chính cho 1 phần ăn (1 serving).\n\nRules về `ingredients[]`:\n- Mỗi row mô tả 1 nguyên liệu cho 1 serving của món.\n- `name` = tên tiếng Việt chuẩn, ngắn gọn (vd \"Hành lá\", \"Nước mắm\", \"Thịt heo\").\n- `gram_weight` = số gram NGUYÊN LIỆU đó cho 1 serving (KHÔNG phải tổng món).\n- `category` = 1 trong 11 enum sau:\n    \"Thịt\", \"Cá & Hải sản\", \"Trứng & Sữa\", \"Rau củ\", \"Ngũ cốc & Tinh bột\", \"Đậu & Hạt\", \"Dầu & Mỡ\", \"Gia vị\", \"Nước dùng & Nước chấm\", \"Trái cây\", \"Khác\"\n    Nếu không khớp, chọn \"Khác\".\n- `calories_per_100g`, `protein_per_100g`, `carbs_per_100g`, `fat_per_100g`,\n  `fiber_per_100g` = số dinh dưỡng per 100g (USDA-style).\n- `confidence` = \"high\" | \"medium\" | \"low\".\n\nRules số liệu:\n- KHÔNG bịa số — không chắc → confidence \"low\".\n- KHÔNG trả unit/measurement/density/conversion — gram-only absolute.\n- KHÔNG vi phạm RULE-DISH-TOTAL-04: nutrition_per_100g ≠ tổng dish.\n- Dùng tên tiếng Việt CHUẨN, ngắn, không kèm trạng thái nấu nướng\n  (vd \"Thịt heo\" thay vì \"Thịt heo nạc luộc\"; app sẽ tự dò trùng với DB).\n\nTrả JSON đúng schema:\n{\n  \"ingredients\": [\n    {\n      \"name\": string,\n      \"gram_weight\": number,            // gram cho 1 serving\n      \"category\": string,\n      \"calories_per_100g\": number,\n      \"protein_per_100g\": number,\n      \"carbs_per_100g\": number,\n      \"fat_per_100g\": number,\n      \"fiber_per_100g\": number,\n      \"confidence\": \"high\" | \"medium\" | \"low\"\n    }\n  ]\n}"
+  },
+  "daily_insight": {
+    "schema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "tone": {
+          "type": "string",
+          "enum": [
+            "info",
+            "warning",
+            "success"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "tone",
+        "title",
+        "body",
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "system": "Bạn là HealthMate AI coach. Chỉ trả JSON đúng schema, tiếng Việt, không markdown.",
+    "template": "Viết insight ngày {{date}} cho user level={{level}}.\n\nDinh dưỡng hôm nay. Theo lịch là tổng dự kiến cả ngày, đã bao gồm các món đã ăn.\n{{nutrition}}\nChỉ so sánh với mục tiêu đã đặt. Không tự đề xuất mức năng lượng hoặc chế độ giảm cân.\n\nTập luyện:\n- Tổng tạ × số lần trong các hiệp đã ghi của buổi đã hoàn thành tuần này: {{volume}} kg. Bài tính theo giây không góp vào tổng này.\n- Workout streak: {{streak}} tuần\n\nRules:\n- Không phán xét, không gây guilt.\n- Beginner: thân thiện, ít thuật ngữ.\n- Intermediate: coach rõ ràng, actionable.\n- Advanced: có số liệu/macro cụ thể.\n- action phải là một việc nhỏ người dùng làm ngay hôm nay."
+  },
+  "meal_plan_day": {
+    "schema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "items": {
+          "minItems": 1,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "dish_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "meal_type": {
+                "type": "string",
+                "enum": [
+                  "breakfast",
+                  "lunch",
+                  "dinner",
+                  "snack"
+                ]
+              },
+              "servings": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 3
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            },
+            "required": [
+              "dish_id",
+              "meal_type",
+              "servings",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "system": "Bạn là chuyên gia meal planning cho người Việt. Chỉ trả JSON đúng schema, không markdown, không prose.",
+    "template": "Lập phần lịch ăn còn lại cho ngày {{date}}.\nBữa đã ghi: {{loggedMeals}}. Các món đã ăn sẽ được giữ nguyên.\n\nNgân sách còn lại sau khi trừ các món đã ăn:\n{{budget}}\n\nDanh sách món được phép chọn. Mỗi dòng ghi dinh dưỡng cho một khẩu phần:\n{{catalog}}\n\nRules:\n- Chỉ đề xuất phần cần bổ sung. Ưu tiên bữa chưa ghi, không lên lại các món đã ăn.\n- Ưu tiên meal_tag đúng bữa nếu có, nhưng có thể dùng meal_type khác nếu hợp lý.\n- Chỉ dùng các mục tiêu đã đặt. Nếu chưa đặt, chọn món theo bữa và không áp giới hạn năng lượng.\n- servings nằm trong khoảng 0.5-3, dùng bước 0.5 khi hợp lý.\n- Không chọn dish_id ngoài danh sách.\n\nTrả JSON:\n{\n  \"items\": [\n    { \"dish_id\": string, \"meal_type\": \"breakfast\" | \"lunch\" | \"dinner\" | \"snack\", \"servings\": number, \"reason\": string }\n  ]\n}"
+  },
+  "menu_suggestion": {
+    "schema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "suggestions": {
+          "minItems": 1,
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "dish_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "servings": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 3
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 180
+              }
+            },
+            "required": [
+              "dish_id",
+              "servings",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "suggestions"
+      ],
+      "additionalProperties": false
+    },
+    "system": "Bạn là coach dinh dưỡng cho người Việt. Chỉ trả JSON đúng schema, không markdown.",
+    "template": "Gợi ý món cho {{mealLabel}} ngày {{date}}.\n\nMục tiêu còn lại trong ngày:\n{{calories}}\n{{protein}}\n\nDanh sách món được phép chọn. Mỗi dòng ghi dinh dưỡng cho một khẩu phần:\n{{catalog}}\n\nRules:\n- Chỉ chọn dish_id trong danh sách.\n- Ưu tiên meal_tag đúng bữa nếu hợp lý.\n- Chọn 1-5 gợi ý, servings 0.5-3, bước 0.5.\n- Chỉ so với mục tiêu đã đặt. Khi chưa có mục tiêu, gợi ý theo bữa và món trong thư viện."
+  },
+  "training_plan": {
+    "schema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "frequency": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 6
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 360
+        },
+        "days": {
+          "minItems": 7,
+          "maxItems": 7,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "day_of_week": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "is_rest_day": {
+                "type": "boolean"
+              },
+              "exercises": {
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "exercise_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "sets": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10
+                    },
+                    "reps_min": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 50
+                    },
+                    "reps_max": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 50
+                    },
+                    "rest_seconds": {
+                      "type": "integer",
+                      "minimum": 30,
+                      "maximum": 600
+                    },
+                    "notes": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 160
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "exercise_id",
+                    "sets",
+                    "reps_min",
+                    "reps_max",
+                    "rest_seconds",
+                    "notes"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "day_of_week",
+              "name",
+              "is_rest_day",
+              "exercises"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "frequency",
+        "rationale",
+        "days"
+      ],
+      "additionalProperties": false
+    },
+    "system": "Bạn là strength coach evidence-based. Chỉ trả JSON đúng schema, tiếng Việt, không markdown.",
+    "template": "Tạo AI custom training plan 7 ngày cho người dùng.\n\nLevel: {{level}}{{schedule}}\nTổng tạ × số lần đã ghi trong các buổi hoàn thành tuần này: {{volume}} kg. Bài tính theo giây không góp vào tổng này.\nWorkout streak: {{streak}} tuần\n\nExercise database được phép dùng:\n{{catalog}}\n\nHướng dẫn lập giáo án:\n- 2-6 buổi/tuần, còn lại rest day.\n- Điều chỉnh số hiệp theo lịch và mức kinh nghiệm. Tổng khối lượng tuần không xác định mức tạ cho từng bài.\n- reps_min và reps_max dùng đơn vị unit của từng bài: seconds là giây, repetitions là số lần.\n- Mức kinh nghiệm chỉ là bối cảnh. Đặt ngày và lượng tập trong giới hạn người dùng cung cấp.\n- Để người tập chọn mức tạ. Ghi hướng dẫn kỹ thuật ngắn, tránh tự áp dụng tăng tạ hoặc tuần giảm tải.\n- Không dùng exercise_id ngoài danh sách.\n- Ghi lý do dựa trên lịch, dụng cụ và các bài có trong danh sách."
+  },
+  "food_photo_analysis": {
+    "schema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "overall_confidence": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "image_quality_warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "items": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "estimated_grams": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 2000
+              },
+              "calories": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 3000
+              },
+              "protein": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 300
+              },
+              "carbs": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 500
+              },
+              "fat": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 300
+              },
+              "fiber": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "confidence": {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "warning": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "estimated_grams",
+              "calories",
+              "protein",
+              "carbs",
+              "fat",
+              "fiber",
+              "confidence",
+              "warning"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "overall_confidence",
+        "image_quality_warning",
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "system": null,
+    "template": "Phân tích ảnh bữa ăn. Viết tên món và cảnh báo bằng tiếng Việt.\nNgữ cảnh: {{mealContext}}.\nNhận diện tối đa tám món. Ước tính khối lượng và dinh dưỡng cho khẩu phần trong ảnh.\nKhông tính một thành phần hai lần. Nếu không thấy món ăn, trả items rỗng.\nTrả về JSON gồm overall_confidence, image_quality_warning và items.\nMỗi món gồm name, estimated_grams, calories (kcal), protein, carbs, fat, fiber (gram), confidence và warning.\nDùng số cho khối lượng và dinh dưỡng. Confidence dùng high, medium hoặc low.\nKhi ảnh mờ hoặc thiếu căn cứ, giảm độ tin cậy và nêu lý do. Nếu không cần cảnh báo, dùng null."
+  }
+}

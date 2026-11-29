@@ -13,6 +13,8 @@ impl From<OutboxError> for Error {
         match e {
             OutboxError::NotReady => Self::DatabaseNotReady,
             OutboxError::InvalidData => Self::InvalidData,
+            OutboxError::Changed => Self::DatabaseChanged,
+            OutboxError::Incompatible => Self::Incompatible,
             OutboxError::Database(e) => e.into(),
         }
     }
@@ -163,19 +165,17 @@ impl Store {
     }
 
     pub fn keep_local(&mut self, revision: i64, expected: &State) -> Result<()> {
-        let tx = self
-            .0
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let current = read(&tx)?;
-        if current.change != expected.change || current.revision != expected.revision {
-            return Err(Error::DatabaseChanged);
-        }
-        tx.execute(
-            "UPDATE sync_workspace SET revision=?1,pending=NULL,pending_version=NULL WHERE id=1",
-            [revision],
-        )?;
-        tx.commit()?;
-        Ok(())
+        Ok(workspace_outbox::keep_local(
+            &mut self.0,
+            revision,
+            expected.revision,
+            expected.change,
+            workspace_outbox::PendingVersion::Required,
+            |raw| {
+                serde_json::from_str::<Value>(raw)?;
+                Ok(())
+            },
+        )?)
     }
 }
 

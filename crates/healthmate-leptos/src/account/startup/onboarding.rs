@@ -225,6 +225,8 @@ async fn existing(s: &Session, profile: JsValue, prepared: bool) -> Result<JsVal
             | "/training/today"
             | "/training/session"
             | "/training/history"
+            | "/training/exercises"
+            | "/training/plans"
             | "/tabs/fitness/history"
             | "/settings"
             | "/settings/name"

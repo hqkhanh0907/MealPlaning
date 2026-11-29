@@ -1,0 +1,12 @@
+-keepclassmembers class dev.daybrite.day.bridge.DayBridge { static android.app.Activity windowActivity(long); }
+-keep class com.capacitorjs.plugins.localnotifications.LocalNotification { *; }
+-keep class com.capacitorjs.plugins.localnotifications.LocalNotificationManager { *; }
+-keep class com.capacitorjs.plugins.localnotifications.NotificationStorage { *; }
+-keep class com.getcapacitor.CapConfig { *; }
+-keep class com.getcapacitor.JSObject { *; }
+-keep class androidx.activity.result.contract.ActivityResultContracts$StartActivityForResult { *; }
+-keep class androidx.activity.result.ActivityResultRegistry { *; }
+-keep class androidx.activity.result.ActivityResultLauncher { *; }
+-keep interface androidx.activity.result.ActivityResultCallback { *; }
+-keep class androidx.exifinterface.media.ExifInterface { *; }
+-keep class androidx.core.content.FileProvider { *; }

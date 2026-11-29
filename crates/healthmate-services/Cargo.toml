@@ -1,0 +1,25 @@
+[package]
+name = "healthmate-services"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.1"
+publish = false
+
+[features]
+lab-loopback = []
+
+[dependencies]
+healthmate-client-sync = { path = "../healthmate-client-sync" }
+healthmate-domain = { path = "../healthmate-domain" }
+ryu-js = "1"
+unicode-normalization = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order","float_roundtrip"] }
+uuid = { version = "1", features = ["v4"] }
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
+zeroize = "1"
+
+[target.'cfg(target_os = "android")'.dependencies]
+day-part-keychain = "=0.7.14"
+day-platform-android = "=0.7.14"
+jni = "=0.22.4"

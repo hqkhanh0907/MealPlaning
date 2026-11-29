@@ -1,0 +1,426 @@
+[
+  [
+    "backpack",
+    "Ba lô có tải"
+  ],
+  [
+    "table",
+    "Bàn chắc"
+  ],
+  [
+    "medicine-ball",
+    "Bóng tạ"
+  ],
+  [
+    "slam-ball",
+    "Bóng tạ chịu lực ném sàn"
+  ],
+  [
+    "stability-ball",
+    "Bóng tập thăng bằng"
+  ],
+  [
+    "step",
+    "Bục tập chắc"
+  ],
+  [
+    "push-up-blocks",
+    "Cặp khối kê chắc để chống đẩy"
+  ],
+  [
+    "cable-handle-pair",
+    "Cặp tay cầm cáp đơn"
+  ],
+  [
+    "ab-wheel",
+    "Con lăn bụng"
+  ],
+  [
+    "foam-roller",
+    "Con lăn xốp"
+  ],
+  [
+    "band",
+    "Dây kháng lực"
+  ],
+  [
+    "handled-band",
+    "Dây kháng lực có tay cầm"
+  ],
+  [
+    "long-loop-band",
+    "Dây kháng lực vòng dài"
+  ],
+  [
+    "mini-band",
+    "Dây kháng lực vòng nhỏ"
+  ],
+  [
+    "jump-rope",
+    "Dây nhảy"
+  ],
+  [
+    "suspension-trainer",
+    "Dây tập treo"
+  ],
+  [
+    "battle-ropes",
+    "Dây thừng tập"
+  ],
+  [
+    "ankle-strap",
+    "Đai cổ chân cho cáp"
+  ],
+  [
+    "belt-squat-belt",
+    "Đai hông cho máy belt squat"
+  ],
+  [
+    "landmine",
+    "Đế gắn tạ đòn landmine"
+  ],
+  [
+    "barbell-pad",
+    "Đệm bọc thanh tạ"
+  ],
+  [
+    "plate",
+    "Đĩa tạ rời"
+  ],
+  [
+    "overhead-anchor",
+    "Điểm neo chắc trên cao"
+  ],
+  [
+    "preacher-bench",
+    "Ghế cuốn tay có đệm dốc"
+  ],
+  [
+    "decline-bench",
+    "Ghế dốc xuống có giữ chân"
+  ],
+  [
+    "roman-chair",
+    "Ghế La Mã"
+  ],
+  [
+    "captains-chair",
+    "Ghế nâng chân có đệm tay"
+  ],
+  [
+    "high-flat-bench",
+    "Ghế phẳng cao cho bài kéo tạ"
+  ],
+  [
+    "upright-bench",
+    "Ghế tập có tựa lưng thẳng"
+  ],
+  [
+    "incline-bench",
+    "Ghế tập dốc lên"
+  ],
+  [
+    "glute-ham-developer",
+    "Ghế tập mông và đùi sau"
+  ],
+  [
+    "bench",
+    "Ghế tập phẳng"
+  ],
+  [
+    "squat-rack",
+    "Giá đỡ tạ đòn"
+  ],
+  [
+    "plyo-box",
+    "Hộp nhảy"
+  ],
+  [
+    "towel",
+    "Khăn"
+  ],
+  [
+    "doorway",
+    "Khung cửa chắc"
+  ],
+  [
+    "treadmill",
+    "Máy chạy bộ"
+  ],
+  [
+    "incline-treadmill",
+    "Máy chạy bộ có nâng dốc"
+  ],
+  [
+    "rowing-machine",
+    "Máy chèo có ghế trượt"
+  ],
+  [
+    "standing-leg-curl-machine",
+    "Máy cuốn đùi sau đứng"
+  ],
+  [
+    "lying-leg-curl-machine",
+    "Máy cuốn đùi sau nằm sấp"
+  ],
+  [
+    "seated-leg-curl-machine",
+    "Máy cuốn đùi sau ngồi"
+  ],
+  [
+    "preacher-curl-machine",
+    "Máy cuốn tay có đệm dốc"
+  ],
+  [
+    "hip-abduction-machine",
+    "Máy dạng đùi ngồi"
+  ],
+  [
+    "lateral-raise-machine",
+    "Máy dạng vai có đệm tay"
+  ],
+  [
+    "leg-extension-machine",
+    "Máy duỗi gối ngồi"
+  ],
+  [
+    "triceps-extension-machine",
+    "Máy duỗi tay sau có đệm khuỷu"
+  ],
+  [
+    "glute-kickback-machine",
+    "Máy đá mông đứng có đệm sau đùi"
+  ],
+  [
+    "moving-platform-leg-press-machine",
+    "Máy đạp đùi ngồi có bệ chân trượt"
+  ],
+  [
+    "seated-leg-press-machine",
+    "Máy đạp đùi ngồi có ghế trượt"
+  ],
+  [
+    "incline-leg-press-machine",
+    "Máy đạp đùi xiên"
+  ],
+  [
+    "hip-thrust-machine",
+    "Máy đẩy hông"
+  ],
+  [
+    "incline-chest-press-machine",
+    "Máy đẩy ngực dốc lên dùng đĩa tạ"
+  ],
+  [
+    "chest-press-machine",
+    "Máy đẩy ngực ngang"
+  ],
+  [
+    "seated-dip-machine",
+    "Máy đẩy tay sau ngồi"
+  ],
+  [
+    "shoulder-press-machine",
+    "Máy đẩy vai dùng đĩa tạ"
+  ],
+  [
+    "elliptical",
+    "Máy đi bộ elliptical"
+  ],
+  [
+    "pec-deck",
+    "Máy ép ngực pec deck"
+  ],
+  [
+    "abdominal-crunch-machine",
+    "Máy gập bụng"
+  ],
+  [
+    "hack-squat-machine",
+    "Máy hack squat"
+  ],
+  [
+    "high-row-machine",
+    "Máy kéo cao có đệm ngực"
+  ],
+  [
+    "chest-supported-t-bar-row-machine",
+    "Máy kéo chữ T có đệm ngực"
+  ],
+  [
+    "chest-supported-row-machine",
+    "Máy kéo ngang có đệm ngực"
+  ],
+  [
+    "ski-machine",
+    "Máy kéo trượt tuyết SkiErg"
+  ],
+  [
+    "assisted-pull-up-station",
+    "Máy kéo xà trợ lực"
+  ],
+  [
+    "hip-adduction-machine",
+    "Máy khép đùi ngồi"
+  ],
+  [
+    "stair-climber",
+    "Máy leo cầu thang"
+  ],
+  [
+    "tibialis-raise-machine",
+    "Máy nâng mũi chân dùng đĩa tạ"
+  ],
+  [
+    "standing-calf-raise-machine",
+    "Máy nhón gót đứng có đệm vai"
+  ],
+  [
+    "seated-calf-raise-machine",
+    "Máy nhón gót ngồi dùng đĩa tạ"
+  ],
+  [
+    "reverse-pec-deck",
+    "Máy pec deck có chế độ vai sau"
+  ],
+  [
+    "pullover-machine",
+    "Máy pullover có đệm khuỷu"
+  ],
+  [
+    "smith-machine",
+    "Máy Smith"
+  ],
+  [
+    "v-squat-machine",
+    "Máy squat chữ V"
+  ],
+  [
+    "pendulum-squat-machine",
+    "Máy squat con lắc"
+  ],
+  [
+    "belt-squat-machine",
+    "Máy squat đai hông"
+  ],
+  [
+    "assisted-dip-station",
+    "Máy xà kép trợ lực"
+  ],
+  [
+    "twister-machine",
+    "Máy xoay eo đứng có tay vịn"
+  ],
+  [
+    "kettlebell",
+    "Tạ chuông"
+  ],
+  [
+    "barbell",
+    "Tạ đòn"
+  ],
+  [
+    "dumbbell",
+    "Tạ đơn"
+  ],
+  [
+    "hex-dumbbell",
+    "Tạ đơn lục giác"
+  ],
+  [
+    "cable-single-handle",
+    "Tay cầm cáp đơn"
+  ],
+  [
+    "v-handle",
+    "Tay cầm chữ V rời"
+  ],
+  [
+    "cable-rope",
+    "Tay cầm dây thừng cho cáp"
+  ],
+  [
+    "cable-dual-hook-bar",
+    "Thanh cáp thẳng có móc hai đầu"
+  ],
+  [
+    "cable-straight-bar",
+    "Thanh cầm thẳng cho cáp"
+  ],
+  [
+    "wrist-roller",
+    "Thanh cuốn cổ tay"
+  ],
+  [
+    "anchor",
+    "Thanh giữ cổ chân"
+  ],
+  [
+    "cable-lat-bar",
+    "Thanh kéo xô dài"
+  ],
+  [
+    "ez-bar",
+    "Thanh tạ EZ"
+  ],
+  [
+    "trap-bar",
+    "Thanh tạ lục giác"
+  ],
+  [
+    "dual-cable",
+    "Trạm cáp hai bên chỉnh độ cao"
+  ],
+  [
+    "cable",
+    "Trạm cáp một bên chỉnh độ cao"
+  ],
+  [
+    "low-cable-row-station",
+    "Trạm kéo cáp ngồi có bệ gác chân"
+  ],
+  [
+    "lat-pulldown-station",
+    "Trạm kéo xô có ghế và đệm đùi"
+  ],
+  [
+    "post",
+    "Trụ chắc để vịn hoặc neo"
+  ],
+  [
+    "wall",
+    "Tường chắc để tựa"
+  ],
+  [
+    "throwing-wall",
+    "Tường chịu lực ném bóng"
+  ],
+  [
+    "neutral-grip-pull-up-bar",
+    "Xà có hai tay nắm song song"
+  ],
+  [
+    "muscle-up-bar",
+    "Xà đơn có khoảng trống để lên xà"
+  ],
+  [
+    "pull-up-bar",
+    "Xà đơn thẳng"
+  ],
+  [
+    "parallel-bars",
+    "Xà kép"
+  ],
+  [
+    "parallettes",
+    "Xà kép thấp"
+  ],
+  [
+    "air-bike",
+    "Xe đạp quạt"
+  ],
+  [
+    "stationary-bike",
+    "Xe đạp tập tại chỗ"
+  ]
+]

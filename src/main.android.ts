@@ -6,6 +6,8 @@ import { standaloneCalendarEnabled } from './app/features/calendar/leptos/standa
 import { standaloneManagementEnabled } from './app/features/management/leptos/standalone/enabled';
 import { standaloneFitnessEnabled } from './app/features/fitness/leptos/standalone/enabled';
 import { standaloneFitnessHistoryEnabled } from './app/features/fitness/leptos/history-standalone/enabled';
+import { standaloneFitnessLibraryEnabled } from './app/features/fitness/leptos/library-standalone/enabled';
+import { standaloneFitnessPlansEnabled } from './app/features/fitness/leptos/plans-standalone/enabled';
 import { documentWorkoutRoute } from './app/features/fitness/leptos/document-route';
 import { standaloneSettingsEnabled } from './app/features/settings/leptos/standalone/enabled';
 import { settingsRoute } from './app/features/settings/leptos/standalone/route';
@@ -76,6 +78,10 @@ async function launch(): Promise<void> {
               (location.pathname.replace(/\/$/, '') === '/tabs/management' &&
                 !standaloneManagementEnabled) ||
               (location.pathname.startsWith('/training/') && !standaloneFitnessEnabled) ||
+              (location.pathname.replace(/\/$/, '') === '/training/plans' &&
+                !standaloneFitnessPlansEnabled) ||
+              (location.pathname.replace(/\/$/, '') === '/training/exercises' &&
+                !standaloneFitnessLibraryEnabled) ||
               (documentWorkoutRoute(location.pathname, true) === '/training/history' &&
                 (!standaloneFitnessEnabled || !standaloneFitnessHistoryEnabled)) ||
               (settingsRoute(location.pathname) !== null && !standaloneSettingsEnabled) ||

@@ -172,6 +172,12 @@ try {
   } else if (process.argv[5] === 'settings') {
     const { settingsStartup } = await import('./settings-startup.mjs');
     await settingsStartup({ cdp, ev, visible, click, textClick, wait, origin, angular, report });
+  } else if (process.argv[5] === 'fitness-plans') {
+    const { fitnessPlansStartup } = await import('./fitness-plans-startup.mjs');
+    await fitnessPlansStartup({ cdp, ev, visible, click, textClick, wait, origin, angular, report });
+  } else if (process.argv[5] === 'fitness-library') {
+    const { fitnessLibraryStartup } = await import('./fitness-library-startup.mjs');
+    await fitnessLibraryStartup({ cdp, ev, visible, click, wait, origin, angular, report });
   } else if (process.argv[5] === 'fitness-history') {
     const { fitnessHistoryStartup } = await import('./fitness-history-startup.mjs');
     await fitnessHistoryStartup({

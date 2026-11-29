@@ -27,9 +27,17 @@ pub fn default_place(db: &Connection) -> Result<Option<String>> {
     Ok(saved.filter(|s| DEFAULTS.iter().any(|(id, _)| s == id)))
 }
 pub fn set_default_place(db: &Connection, id: &str) -> Result<()> {
+    set_default_place_in(db, id, || Ok(()))
+}
+pub fn set_default_place_in(
+    db: &Connection,
+    id: &str,
+    before_write: impl FnOnce() -> Result<()>,
+) -> Result<()> {
     if !DEFAULTS.iter().any(|(i, _)| *i == id) {
         return Err(invalid("Nơi tập không hợp lệ."));
     }
+    before_write()?;
     set_pref(db, "fitness_default_place", id)
 }
 pub(super) fn set_pref(db: &Connection, key: &str, value: &str) -> Result<()> {

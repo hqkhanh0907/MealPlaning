@@ -23,6 +23,8 @@ const soname = 'libhealthmate_capacitor.so';
 const jniSymbols = [
   'Java_com_healthmate_ai_sync_MealPlanMealsPlugin_mealsNative',
   'Java_com_healthmate_ai_sync_WorkspaceStore_prepareOutboxNative',
+  'Java_com_healthmate_ai_sync_WorkspaceStore_keepLocalNative',
+  'Java_com_healthmate_ai_sync_WorkspaceStore_adoptNative',
   'Java_com_healthmate_ai_sync_MealPlanCatalogPlugin_catalogNative',
   'Java_com_healthmate_ai_sync_MealPlanPhotoPlugin_photoNative',
   'Java_com_healthmate_ai_sync_MealPlanSeedPlugin_seedNative',

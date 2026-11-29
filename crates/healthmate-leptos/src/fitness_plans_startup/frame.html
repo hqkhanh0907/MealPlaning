@@ -1,0 +1,26 @@
+<ion-header><ion-toolbar>
+  <ion-buttons slot="start"><ion-button aria-label="Quay lại" data-plan-action="back" data-testid="workout-back"><ion-icon slot="icon-only" name="arrow-back-outline" aria-hidden="true"></ion-icon></ion-button></ion-buttons>
+  <ion-title>Giáo án</ion-title>
+</ion-toolbar></ion-header>
+<ion-content class="fitness-page">
+  <p class="status-banner" role="status" data-plan-loading>Đang tải dữ liệu tập luyện…</p>
+  <div class="status-banner status-banner--error" data-plan-error hidden>
+    <p role="alert"></p><ion-button fill="outline" data-plan-action="retry">Thử lại</ion-button>
+  </div>
+  <p class="status-banner status-banner--success" role="status" data-plan-success hidden></p>
+  <div data-plan-week></div>
+  <div data-plan-finder></div>
+  <div data-plan-ai></div>
+  <section class="fitness-card">
+    <ion-button data-testid="manual-plans" data-plan-action="manual" fill="outline" aria-expanded="false">Tất cả giáo án</ion-button>
+    <div class="plan-grid" data-plan-grid hidden></div>
+  </section>
+</ion-content>
+<div class="apple-tab-bar" data-plan-navigation>
+  <ion-tab-bar slot="bottom" selected-tab="plans" aria-label="Tập luyện">
+    <ion-tab-button tab="today" href="/training/today" data-plan-action="navigate" data-testid="workout-tab-today"><ion-icon name="barbell-outline" aria-hidden="true"></ion-icon><ion-label>Hôm nay</ion-label></ion-tab-button>
+    <ion-tab-button tab="plans" href="/training/plans" data-plan-action="navigate" data-testid="workout-tab-plans" selected><ion-icon name="calendar-outline" aria-hidden="true"></ion-icon><ion-label>Giáo án</ion-label></ion-tab-button>
+    <ion-tab-button tab="exercises" href="/training/exercises" data-plan-action="navigate" data-testid="workout-tab-exercises"><ion-icon name="library-outline" aria-hidden="true"></ion-icon><ion-label>Bài tập</ion-label></ion-tab-button>
+    <ion-tab-button tab="history" href="/training/history" data-plan-action="navigate" data-testid="workout-tab-history"><ion-icon name="time-outline" aria-hidden="true"></ion-icon><ion-label>Lịch sử</ion-label></ion-tab-button>
+  </ion-tab-bar>
+</div>

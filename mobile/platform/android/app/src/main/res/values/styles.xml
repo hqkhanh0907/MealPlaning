@@ -1,0 +1,12 @@
+<resources>
+    <style name="AppTheme" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:fontFamily">@font/inter</item>
+        <item name="fontFamily">@font/inter</item>
+        <item name="colorPrimary">#3049BF</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSurface">#FBFCFF</item>
+        <item name="colorOnSurface">#17213A</item>
+        <item name="android:colorBackground">#F5F7FC</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

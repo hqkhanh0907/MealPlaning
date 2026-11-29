@@ -1,6 +1,6 @@
 use super::*;
 use leptos::prelude::*;
-pub(super) fn view(
+pub(crate) fn view(
     data: ReadSignal<Value>,
     _: UnsyncCallback<(&'static str, String)>,
 ) -> impl IntoView {

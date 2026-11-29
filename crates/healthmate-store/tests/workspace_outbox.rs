@@ -133,3 +133,41 @@ fn rejection_during_encoding_cannot_publish_a_partial_outbox() {
         p.raw
     );
 }
+
+#[test]
+fn keeping_the_local_copy_preserves_the_rust_clients_pending_validation() {
+    use healthmate_store::workspace_outbox::{PendingVersion, keep_local};
+    let directory = tempfile::tempdir().unwrap();
+    let mut db = healthmate_store::open_account(
+        directory.path(),
+        "aaaaaaaaaaaaaaa",
+        healthmate_store::DatabaseFlavor::Production,
+    )
+    .unwrap();
+    db.execute("UPDATE sync_workspace SET revision=2,change_version=9,clean_version=3,pending='{}',pending_version=NULL", []).unwrap();
+    let validate = |raw: &str| {
+        serde_json::from_str::<serde_json::Value>(raw)?;
+        Ok(())
+    };
+    assert!(matches!(
+        keep_local(&mut db, 10, 2, 9, PendingVersion::Required, validate),
+        Err(OutboxError::InvalidData)
+    ));
+    let state: (i64, String) = db
+        .query_row(
+            "SELECT revision,pending FROM sync_workspace WHERE id=1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(state, (2, "{}".into()));
+    db.execute(
+        "UPDATE sync_workspace SET pending='[1]',pending_version=9",
+        [],
+    )
+    .unwrap();
+    keep_local(&mut db, 10, 2, 9, PendingVersion::Required, validate).unwrap();
+    let state = healthmate_store::workspace_outbox::state(&db).unwrap();
+    assert_eq!((state.revision, state.change, state.clean), (10, 9, 3));
+    assert!(state.pending.is_none());
+}

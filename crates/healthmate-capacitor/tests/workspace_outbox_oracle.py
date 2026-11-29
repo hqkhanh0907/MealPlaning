@@ -1,4 +1,5 @@
 """Compare the production outbox JNI and the historical Android methods on real SQLite files."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -38,13 +39,19 @@ def fixture_class(scratch,legacy,cp):
             "PREPARATION_METHODS":section(original,"    State state()", "    void acknowledge("),
             "HISTORICAL_SNAPSHOT":section(original,"    private JSONObject snapshot()", "    private void replace("),
             "HISTORICAL_UTILITIES":section(original,"    private String columns(", "    @Override public void close()")}
+    if legacy:
+        keep_source = subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", "a34dd49b:" + (ANDROID/"WorkspaceStore.java").as_posix()], text=True)
+    else:
+        keep_source = original
+    blocks["KEEP_LOCAL_METHOD"] = section(keep_source, "    void keepLocal(", "    private void update(")
     for name,code in blocks.items():template=template.replace("    /* "+name+" */",code)
     (folder/"WorkspaceOutboxOracle.java").write_text(template)
     (folder/"WorkspaceSchema.java").write_text(src(ANDROID/"WorkspaceSchema.java",legacy))
     subprocess.run(["javac","-encoding","UTF-8","-cp",cp,"-d",str(folder),str(folder/"WorkspaceOutboxOracle.java"),str(folder/"WorkspaceSchema.java")],check=True)
     return str(folder)+os.pathsep+cp
 
-def host_library(scratch):
+def host_library(scratch, profile="debug"):
     manifest=scratch/"jni";manifest.mkdir()
     def quoted(path):return json.dumps(str(path))
     (manifest/"Cargo.toml").write_text("""
@@ -70,19 +77,19 @@ healthmate-store={path="""+quoted(ROOT/"crates/healthmate-store")+"""}
     (manifest/"fixture.rs").write_text('fn main(){let a:Vec<_>=std::env::args().collect();healthmate_store::open_account(std::path::Path::new(&a[1]),&a[2],healthmate_store::DatabaseFlavor::Production).unwrap();}')
     shutil.copyfile(CRATE/"Cargo.lock",manifest/"Cargo.lock")
     target=Path(os.environ.get("CARGO_TARGET_DIR",ROOT/"target/outbox-oracle"))
-    subprocess.run(["cargo","build","--offline","--manifest-path",str(manifest/"Cargo.toml"),"--target-dir",str(target)],check=True)
+    subprocess.run(["cargo","build", *(["--release"] if profile == "release" else []), "--offline","--manifest-path",str(manifest/"Cargo.toml"),"--target-dir",str(target)],check=True)
     suffix="dylib" if sys.platform=="darwin" else "so"
-    library=scratch/("libhealthmate_capacitor."+suffix);shutil.copyfile(target/"debug"/("liboutbox_fixture_jni."+suffix),library)
-    return library,target/"debug/create-outbox-fixture"
+    library=scratch/("libhealthmate_capacitor."+suffix);shutil.copyfile(target/profile/("liboutbox_fixture_jni."+suffix),library)
+    return library,target/profile/"create-outbox-fixture"
 
-def run():
+def run(profile="debug"):
     sdk=Path(os.environ.get("ANDROID_HOME",Path.home()/"Library/Android/sdk"))
     platforms=sorted(sdk.glob("platforms/*/android.jar"),reverse=True)
     platform=os.environ.get("ANDROID_JAR") or (str(platforms[0]) if platforms else None)
     if not platform:raise SystemExit("Set ANDROID_JAR to the Android SDK platform jar")
     cp=os.pathsep.join(map(str,[jar("com.vaadin.external.google/android-json","android-json-*.jar"),jar("org.xerial/sqlite-jdbc","sqlite-jdbc-*.jar"),platform]))
     with tempfile.TemporaryDirectory(prefix="hm-outbox-parity-") as tmp:
-        scratch=Path(tmp);library,builder=host_library(scratch)
+        scratch=Path(tmp);library,builder=host_library(scratch,profile)
         schema=scratch/"workspace.json";schema.write_text(src(Path("schema/workspace.json"),True))
         assert json.loads(schema.read_text())==json.loads((ROOT/"schema/workspace.json").read_text()),"Review schema changes before reusing this oracle"
         results=[]
@@ -132,4 +139,7 @@ def run():
             assert json.loads(old[2])==json.loads(new[2]),old[0]+" wire data mismatch"
             assert old[2]==new[2],old[0]+" Java wire bytes differ"
         print("PASS historical Java "+LEGACY+" and production JNI: four canonical request comparisons, clean, loss, later edit, stale operation, choice, re-open and legacy pending bytes")
-if __name__=="__main__":run()
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profile", choices=["debug", "release"], default="debug")
+    run(parser.parse_args().profile)

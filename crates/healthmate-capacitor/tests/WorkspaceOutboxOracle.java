@@ -20,6 +20,7 @@ final class WorkspaceStore implements AutoCloseable {
         database = new Sqlite(Path.of(directory, name + "SQLite.db"));
     }
     /* PREPARATION_METHODS */
+    /* KEEP_LOCAL_METHOD */
     /* HISTORICAL_SNAPSHOT */
     /* HISTORICAL_UTILITIES */
     public void close() throws Exception {
@@ -135,6 +136,19 @@ public final class WorkspaceOutboxOracle {
                 WorkspaceStore.Pending p = store.prepare();
                 output.put("wire", p == null ? JSONObject.NULL : p.request().toString())
                     .put("version", p == null ? JSONObject.NULL : p.version());
+            } else if ("keepLocal".equals(command.getString("op"))) {
+                WorkspaceStore.State expected = new WorkspaceStore.State(
+                    command.getLong("expectedRevision"), command.getLong("expectedChange"), -20, null);
+                try {
+                    store.keepLocal(command.getLong("revision"), expected);
+                    output.put("status", "kept");
+                } catch (WorkspaceStore.Changed stale) {
+                    output.put("status", "changed");
+                } catch (WorkspaceStore.NotReady missing) {
+                    output.put("status", "not_ready");
+                } catch (Exception invalid) {
+                    output.put("status", "error");
+                }
             } else {
                 store.prepareResolution(
                     command.getString("id"), command.getLong("revision"), command.getJSONObject("choices"));

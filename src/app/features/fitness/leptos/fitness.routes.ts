@@ -4,6 +4,8 @@ import { WorkoutNavigation } from '../workout-navigation';
 import { loadFitness } from './renderer';
 import { dashboardDocument } from '../../dashboard/leptos/resident';
 import { standaloneFitnessHistoryEnabled } from './history-standalone/enabled';
+import { standaloneFitnessLibraryEnabled } from './library-standalone/enabled';
+import { standaloneFitnessPlansEnabled } from './plans-standalone/enabled';
 
 async function page(
   load: () => Promise<{ default: Type<unknown> }>,
@@ -45,18 +47,22 @@ export default [
       {
         path: 'plans',
         loadComponent: () =>
-          page(
-            () => import('./plans.page'),
-            () => import('../plans/workout-plans'),
-          ),
+          standaloneFitnessPlansEnabled && dashboardDocument.resident?.mountFitness
+            ? import('./retained-fitness.page').then((m) => m.default)
+            : page(
+                () => import('./plans.page'),
+                () => import('../plans/workout-plans'),
+              ),
       },
       {
         path: 'exercises',
         loadComponent: () =>
-          page(
-            () => import('./library.page'),
-            () => import('../library/workout-library'),
-          ),
+          standaloneFitnessLibraryEnabled && dashboardDocument.resident?.mountFitness
+            ? import('./retained-fitness.page').then((m) => m.default)
+            : page(
+                () => import('./library.page'),
+                () => import('../library/workout-library'),
+              ),
       },
       {
         path: 'history',

@@ -2,6 +2,18 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Temporary Android Labs
+
+Each private AVD under `/private/tmp/mealplan-*` takes 2 to 6 GB, and nothing removes it.
+
+- Run at most two emulators at the same time. Count them with `pgrep -f 'qemu-system-aarch64.* -avd'` before you start one. If two are running, wait.
+- Reuse a shared AVD from `~/.android/avd` with `emulator -avd <name> -read-only` when the lab does not need its own device state.
+- Create a private AVD only for clean-install, upgrade, reboot, and restore labs.
+- When a lab passes, stop the emulator you started (`adb -s emulator-<port> emu kill`) and delete the `avd` directory of that lab by its literal absolute path. Keep logs, screenshots, and evidence files.
+- When a lab fails, keep its AVD and write the path in the handoff.
+- Do not stop an emulator or delete a directory that a different session created.
+- These rules apply to the session that created the lab. Dev sub-agents stay under rule R3 in `.claude/instructions/dev.agent.md`.
+
 ## Prerequisites
 - **Node.js:** 22 LTS (`node -v`)
 - **Java (JDK):** 21 LTS — required for Android build (`java -version`)

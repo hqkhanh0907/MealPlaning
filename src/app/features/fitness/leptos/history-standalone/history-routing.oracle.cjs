@@ -22,7 +22,7 @@ test('History follows the signed document flag and the published direct alias', 
     '/tabs/fitness/session',
     '/training/history/other',
   ]) {
-    assert.equal(documentWorkoutRoute(url, true), null, url);
+    assert.equal(documentWorkoutRoute(url, true, false), null, url);
   }
   assert.equal(documentWorkoutRoute('/training/today?q=1#last', false), '/training/today');
   assert.equal(documentWorkoutRoute('/training/session', false), '/training/session');

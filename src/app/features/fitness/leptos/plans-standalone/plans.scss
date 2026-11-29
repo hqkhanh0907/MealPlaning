@@ -1,0 +1,48 @@
+@use 'sass:meta';
+
+[data-rust-startup='fitness-plans'] {
+  &:where(:not(ion-modal)) {
+    @include meta.load-css('../../fitness.page');
+  }
+
+  app-workout-plan-finder {
+    display: block;
+    @include meta.load-css('../../components/workout-plan-finder/workout-plan-finder');
+  }
+
+  app-plan-preview {
+    @include meta.load-css('../../components/plan-preview/plan-preview');
+  }
+
+  :is(
+    [data-plan-week],
+    [data-plan-finder],
+    [data-plan-ai],
+    .library-region,
+    [data-library-results]
+  ) {
+    display: contents;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  &[data-plans-host-navigation] [data-plan-navigation] {
+    display: none;
+  }
+
+  &[data-rust-plans-overlay='editor'] {
+    @include meta.load-css('../../components/plan-editor/plan-editor');
+  }
+
+  &[data-rust-plans-overlay='picker'] {
+    @include meta.load-css(
+      '../../../../shared/components/exercise-picker-sheet/exercise-picker-sheet'
+    );
+  }
+
+  &[data-rust-plans-overlay='guide'] {
+    @include meta.load-css('../../components/exercise-guide-sheet/exercise-guide-sheet');
+  }
+}

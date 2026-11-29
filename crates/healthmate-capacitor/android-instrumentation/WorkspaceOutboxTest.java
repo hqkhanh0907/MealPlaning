@@ -57,6 +57,34 @@ public final class WorkspaceOutboxTest {
                 vault.whileCurrent(later,()->{a.prepareResolution(updated.id(),9,choice);return null;});
                 WorkspaceStore.Pending chosen=a.state().pending();assertNotEquals(updated.id(),chosen.id());
                 JSONObject resolution=chosen.request().getJSONObject("resolution");assertEquals(9,resolution.getLong("revision"));assertEquals("local",resolution.getJSONObject("choices").getString("weight_kg"));
+                WorkspaceStore.State observed = a.state();
+                try {
+                    vault.whileCurrent(an, () -> { a.keepLocal(19, observed); return null; });
+                    fail("old generation");
+                } catch (SessionVault.SessionChanged expected) {}
+                assertEquals(chosen.id(), a.state().pending().id());
+                wa.execSQL("UPDATE weight_log SET weight_kg=63 WHERE id='row-a'");
+                try {
+                    vault.whileCurrent(later, () -> { a.keepLocal(19, observed); return null; });
+                    fail("changed workspace");
+                } catch (WorkspaceStore.Changed expected) {}
+                WorkspaceStore.State before = a.state();
+                vault.whileCurrent(later, () -> { a.keepLocal(19, before); return null; });
+                WorkspaceStore.State after = a.state();
+                assertEquals(19, after.revision());
+                assertEquals(before.change(), after.change());
+                assertEquals(before.clean(), after.clean());
+                assertNull(after.pending());
+                WorkspaceStore.Pending next = vault.whileCurrent(later, a::prepare);
+                assertNotNull(next);
+                assertNotEquals(chosen.id(), next.id());
+                assertEquals(19, next.request().getLong("baseRevision"));
+                assertEquals(63, next.request().getJSONObject("snapshot").getJSONObject("tables")
+                    .getJSONArray("weight_log").getJSONObject(0).getDouble("weight_kg"), 0);
+                try (WorkspaceStore other = new WorkspaceStore(ctx, binh)) {
+                    assertNotNull(other.state().pending());
+                    assertEquals(0, other.state().revision());
+                }
             }
         }finally{remove(root);}
     }

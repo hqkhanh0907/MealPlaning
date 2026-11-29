@@ -12,6 +12,22 @@ Build the current source and install that APK on Android before every UI audit. 
 
 Use only that run's screenshots to assess the current UI. Keep screenshots outside the repository. If a fresh capture fails, mark the screen unverified.
 
+## Temporary Android Labs
+
+Keep working AVDs separate from evidence in temporary and visualization labs.
+
+- Run at most two emulators at the same time. Count them with `pgrep -f 'qemu-system-aarch64.* -avd'` before you start one. If two are running, wait.
+- Reuse a shared AVD from `~/.android/avd` with `emulator -avd <name> -read-only` when the lab does not need its own device state.
+- Create a private AVD only for clean-install, upgrade, reboot, and restore labs.
+- For a temporary private lab, run `python3 scripts/android_lab.py run --bytes <peak-growth-bytes> -- <lab-command>`. Use the printed lab directory for evidence.
+- The command receives `ANDROID_AVD_HOME` for disposable disks and `ANDROID_LAB_DIR` for evidence. Stop your emulator before reporting success.
+- The runner reclaims passed disks and retries interrupted cleanup on the next run. Use `python3 scripts/android_lab.py recover` to retry immediately.
+- If another test needs this disk for recovery, record the reference in `$ANDROID_LAB_DIR/keep-avd`. Remove the marker after releasing that dependency.
+- Visualization labs must use the same capacity and release checks at allocation and verified handback. Keep shared restore sources and failed disks.
+- When a lab fails, keep its AVD and write the path in the handoff.
+- Do not stop an emulator or delete a directory that a different session created.
+- These rules apply to the session that created the lab. Dev sub-agents stay under rule R3 in `.claude/instructions/dev.agent.md`.
+
 ## Prerequisites
 - **Node.js:** 22 LTS (`node -v`)
 - **Java (JDK):** 21 LTS — required for Android build (`java -version`)

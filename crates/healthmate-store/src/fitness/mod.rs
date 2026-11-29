@@ -12,7 +12,7 @@ pub use catalog::{
 pub use coaching::*;
 pub use places::{
     ExercisePlace, default_place, list_places, repository_places, save_place,
-    save_repository_place, set_default_place,
+    save_repository_place, set_default_place, set_default_place_in,
 };
 pub use plans::*;
 pub use progress::*;

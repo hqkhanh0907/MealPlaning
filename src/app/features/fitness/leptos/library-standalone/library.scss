@@ -1,0 +1,19 @@
+@use 'sass:meta';
+
+[data-rust-startup='fitness-library'] {
+  @include meta.load-css('../../library/workout-library');
+  @include meta.load-css(
+    '../../../../shared/components/exercise-picker-sheet/exercise-picker-sheet'
+  );
+
+  .library-region,
+  [data-library-results] {
+    display: contents;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  &[data-library-host-navigation] [data-library-navigation] {
+    display: none;
+  }
+}

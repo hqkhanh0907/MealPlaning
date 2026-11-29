@@ -1,6 +1,10 @@
 import { nativeWorkoutPort } from '../../../../core/account/native-workout-port';
 import { accountData, type DataPort } from '../../../../core/account/bound-data';
 import type { WorkoutCommand } from '../../../../core/account/workout-data';
+import type {
+  AiTrainingPlanDraft,
+  PersonalTrainingPlanDraft,
+} from '../../../../core/models/fitness.types';
 export interface FitnessLease {
   ownerId: string;
   generation: string;
@@ -10,6 +14,27 @@ export type FitnessCommand =
   | WorkoutCommand
   | { op: 'fitnessPlaces' }
   | { op: 'fitnessHistoryList' }
+  | { op: 'fitnessLibraryExercises' }
+  | { op: 'fitnessPlans' | 'fitnessFinderSchedule' }
+  | { op: 'fitnessPlanDays'; id: string }
+  | { op: 'saveFitnessFinderSchedule'; weekdays: number[]; minutes: number }
+  | { op: 'setFitnessDefaultPlace'; id: string }
+  | { op: 'fitnessPlanReceipt'; requestId: string }
+  | { op: 'activateFitnessPlan'; id: string; expectedActiveId?: string | null }
+  | { op: 'fitnessPlanSummary'; id: string }
+  | {
+      op: 'saveFitnessPlan';
+      sourceId: string;
+      draft: PersonalTrainingPlanDraft;
+      expectedActiveId?: string | null;
+      requestId?: string;
+    }
+  | {
+      op: 'createFitnessAiPlan';
+      draft: AiTrainingPlanDraft;
+      expectedActiveId?: string | null;
+      requestId?: string;
+    }
   | { op: 'fitnessHistoryTrend'; today: string }
   | { op: 'deleteHistorySession'; id: string }
   | { op: 'fitnessDefaultPlace' }
@@ -53,6 +78,9 @@ export function openFitnessData(
       'confirmNextLoad',
       'deleteSet',
       'deleteHistorySession',
+      'saveFitnessFinderSchedule',
+      'setFitnessDefaultPlace',
+      'activateFitnessPlan',
       'removeExerciseFromSession',
       'undoCancel',
       'saveFitnessPlace',

@@ -1,0 +1,9 @@
+[app]
+id = "com.healthmate.ai.lab"
+title = "HealthMate AI Lab"
+
+[cargo]
+features = ["lab-loopback"]
+
+[env]
+HEALTHMATE_ACCEPTANCE_BUILD = "1"
