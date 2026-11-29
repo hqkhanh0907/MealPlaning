@@ -40,7 +40,7 @@ pub(super) struct State {
     pub(super) exercises: Value,
     selected: Option<String>,
     pub(super) manual: bool,
-    loading: bool,
+    pub(super) loading: bool,
     pub(super) saving: bool,
     pub(super) show_finder: bool,
     pub(super) finder: Finder,
@@ -380,11 +380,12 @@ impl Controller {
                 self.render()
             }
             "finder" => {
-                let mut s = self.state.borrow_mut();
-                s.show_finder = !s.show_finder;
-                s.finder.restart();
-                let visible = s.show_finder;
-                drop(s);
+                let visible = {
+                    let mut s = self.state.borrow_mut();
+                    s.show_finder = !s.show_finder;
+                    s.finder.restart();
+                    s.show_finder
+                };
                 self.finder_context(Value::Null)?;
                 self.render()?;
                 if visible {

@@ -85,7 +85,9 @@ fn equipment(data: Data, action: Action) -> impl IntoView {
                         "Không có dụng cụ"
                     </button>
                     <For
-                        each=move || QUICK_GEAR.into_iter().filter_map(|key| gear_pair(data, key)).collect::<Vec<_>>()
+                        each=move || {
+                            QUICK_GEAR.into_iter().filter_map(|key| gear_pair(data, key)).collect::<Vec<_>>()
+                        }
                         key=|(key,label)| (key.clone(),label.clone())
                         children=move |(key,label)| gear_chip(data, action, key, label)
                     />
@@ -189,11 +191,12 @@ fn form(data: Data, action: Action) -> impl IntoView {
                     children=move |place| {
                         let key = StoredValue::new(str_value(&place["id"]).to_owned());
                         let name = str_value(&place["name"]).to_owned();
+                        let label = name.clone();
                         view! {
-                            <button type="button" data-finder-place=name.clone()
+                            <button type="button" data-finder-place=name
                                 aria-pressed=move || yes(key.with_value(|key| data.with(|d| d["placeId"] == key.as_str())))
                                 on:click=move |_| key.with_value(|key| send(action,"finderPlace",key))>
-                                {name}
+                                {label}
                             </button>
                         }
                     }

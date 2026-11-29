@@ -1,8 +1,7 @@
 use crate::SCHEMA_VERSION;
 pub use rusqlite::types::Value as SqlValue;
 use rusqlite::{
-    Connection, OptionalExtension, TransactionBehavior, params, params_from_iter,
-    types::ValueRef,
+    Connection, OptionalExtension, TransactionBehavior, params, params_from_iter, types::ValueRef,
 };
 use serde_json::{Map, Value, json};
 use std::sync::OnceLock;

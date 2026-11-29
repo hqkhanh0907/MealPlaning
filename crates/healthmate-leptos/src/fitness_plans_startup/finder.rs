@@ -739,10 +739,10 @@ impl Controller {
             {
                 return Ok(());
             }
-            if let Some(detail) = finder.details.get(id) {
-                if !retry || detail == &Value::Bool(true) {
-                    return Ok(());
-                }
+            if let Some(detail) = finder.details.get(id)
+                && (!retry || detail == &Value::Bool(true))
+            {
+                return Ok(());
             }
             finder.details.insert(id.to_owned(), Value::Bool(true));
             finder.next_ticket = finder.next_ticket.wrapping_add(1);
